@@ -37,8 +37,13 @@ def compute_covariance_matrix(
     if annualize:
         cov_mat = cov_mat * annual_factor
 
-    # Symmetrise and clip tiny negative eigenvalues for numerical stability
+    # Symmetrise and clip tiny negative eigenvalues for positive semi-definiteness
     cov_mat = 0.5 * (cov_mat + cov_mat.T)
+    eigvals, eigvecs = np.linalg.eigh(cov_mat)
+    if np.any(eigvals < 1e-10):
+        eigvals = np.maximum(eigvals, 1e-10)
+        cov_mat = (eigvecs * eigvals) @ eigvecs.T
+        cov_mat = 0.5 * (cov_mat + cov_mat.T)
     return pd.DataFrame(cov_mat, index=clean.columns, columns=clean.columns)
 
 

@@ -72,7 +72,9 @@ def generate_portfolio_insights(
             f"**{div.get('n_sectors', 0)}** active sector(s)."
         )
 
-    # Why each stock was selected & weighted
+    # Why each stock was selected & weighted (compute correlation matrix once)
+    sel_cols = [s for s in selected if s in returns_df.columns]
+    corr_mat = returns_df[sel_cols].corr() if len(sel_cols) > 1 else pd.DataFrame()
     stock_reasons = []
     for sym in sorted(selected, key=lambda s: weights[s], reverse=True):
         wt = weights[sym]
@@ -82,8 +84,10 @@ def generate_portfolio_insights(
         sh = (er - risk_free_rate) / iv if iv > 1e-10 else 0.0
         sec = sector_map.get(sym, "Other")
 
-        if sym in returns_df.columns:
-            avg_corr = float(returns_df[selected].corr()[sym].drop(sym, errors="ignore").mean()) if len(selected) > 1 else 1.0
+        if not corr_mat.empty and sym in corr_mat.columns:
+            avg_corr = float(corr_mat[sym].drop(sym, errors="ignore").mean())
+        elif sym in returns_df.columns and len(selected) == 1:
+            avg_corr = 1.0
         else:
             avg_corr = np.nan
 
@@ -114,7 +118,8 @@ def generate_portfolio_insights(
     excluded_reasons = []
     med_sharpe = float(np.median([r["Sharpe"] for r in stock_reasons])) if stock_reasons else 0.0
     med_vol = float(np.median([r["Volatility"] for r in stock_reasons])) if stock_reasons else 0.2
-    for sym in excluded[:25]:
+    max_excluded_display = 25
+    for sym in excluded[:max_excluded_display]:
         er = float(expected_returns.get(sym, 0.0))
         iv = float(np.sqrt(max(float(cov_df.loc[sym, sym]), 0.0))) if (sym in cov_df.columns) else (
             float(returns_df[sym].std() * np.sqrt(config.TRADING_DAYS_PER_YEAR)) if sym in returns_df.columns else 0.0
@@ -143,6 +148,7 @@ def generate_portfolio_insights(
         "summary": summary,
         "stock_reasons": stock_reasons,
         "excluded_reasons": excluded_reasons,
+        "excluded_omitted_count": max(0, len(excluded) - max_excluded_display),
         "risk_drivers": rc_df.sort_values("Risk_Contribution_Pct", ascending=False).to_dict(orient="records") if not rc_df.empty else [],
         "sector_warnings": sector_warnings,
     }
@@ -212,8 +218,14 @@ def run_sensitivity_analysis(
             max_stock_weight=base_constraints.max_stock_weight,
             min_stock_weight=base_constraints.min_stock_weight,
             max_sector_weight=base_constraints.max_sector_weight,
+            min_holdings=base_constraints.min_holdings,
+            max_turnover=base_constraints.max_turnover,
+            volatility_cap=base_constraints.volatility_cap,
             risk_aversion=base_constraints.risk_aversion,
             risk_free_rate=rf,
+            transaction_cost_bps=base_constraints.transaction_cost_bps,
+            previous_weights=base_constraints.previous_weights,
+            rebalances_per_year=base_constraints.rebalances_per_year,
         )
         res = optimize_portfolio(method, returns_df, expected_returns, cov_df, sector_map, constraints=c)
         if res.success:
@@ -231,8 +243,14 @@ def run_sensitivity_analysis(
             max_stock_weight=mw,
             min_stock_weight=base_constraints.min_stock_weight,
             max_sector_weight=base_constraints.max_sector_weight,
+            min_holdings=base_constraints.min_holdings,
+            max_turnover=base_constraints.max_turnover,
+            volatility_cap=base_constraints.volatility_cap,
             risk_aversion=base_constraints.risk_aversion,
             risk_free_rate=base_constraints.risk_free_rate,
+            transaction_cost_bps=base_constraints.transaction_cost_bps,
+            previous_weights=base_constraints.previous_weights,
+            rebalances_per_year=base_constraints.rebalances_per_year,
         )
         res = optimize_portfolio(method, returns_df, expected_returns, cov_df, sector_map, constraints=c)
         if res.success:

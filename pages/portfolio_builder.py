@@ -159,9 +159,12 @@ def render(bundle: Dict) -> None:
                 st.error("Insufficient overlapping historical data for the selected stocks and lookback period.")
                 return
 
+            # Slice price_matrix strictly to the aligned estimation window (no out-of-window leakage!)
+            pm_window_all = bundle["price_matrix"].reindex(aligned_all.index)[kept_all]
+
             # If auto-select mode, select top `portfolio_size` stocks by factor score
             if mode.startswith("Auto"):
-                fdf = compute_factor_scores(aligned_all, price_matrix=bundle["price_matrix"][kept_all], risk_free_rate=st.session_state["risk_free_rate"])
+                fdf = compute_factor_scores(aligned_all, price_matrix=pm_window_all, risk_free_rate=st.session_state["risk_free_rate"])
                 chosen = fdf.head(min(portfolio_size, len(fdf))).index.tolist() if not fdf.empty else kept_all[:portfolio_size]
                 aligned = aligned_all[chosen]
                 kept = chosen
@@ -169,10 +172,12 @@ def render(bundle: Dict) -> None:
                 aligned = aligned_all
                 kept = kept_all
 
+            pm_window = bundle["price_matrix"].reindex(aligned.index)[kept]
+            rebal_yr_map = {"Monthly": 12.0, "Quarterly": 4.0, "Semi-Annual": 2.0, "Annual": 1.0, "Threshold-Based": 4.0}
             mu = estimate_expected_returns(
                 aligned, method=ret_method,
                 risk_free_rate=st.session_state["risk_free_rate"],
-                benchmark_returns=bundle["bench_returns"],
+                benchmark_returns=bundle["bench_returns"].reindex(aligned.index),
             )
             cov = compute_covariance_matrix(aligned, method="Ledoit-Wolf", annualize=True)
             cons = OptimizationConstraints(
@@ -182,6 +187,7 @@ def render(bundle: Dict) -> None:
                 risk_aversion=prof_info["risk_aversion"],
                 risk_free_rate=st.session_state["risk_free_rate"],
                 transaction_cost_bps=txn_bps,
+                rebalances_per_year=rebal_yr_map.get(rebal_freq, 4.0),
             )
             res = optimize_portfolio(
                 strategy, aligned, mu, cov,
@@ -190,7 +196,7 @@ def render(bundle: Dict) -> None:
                 latest_prices=bundle["latest_prices"],
                 capital=initial_capital,
                 constraints=cons,
-                price_matrix=bundle["price_matrix"][kept],
+                price_matrix=pm_window,
             )
 
             if not res.success:
@@ -227,6 +233,8 @@ def render(bundle: Dict) -> None:
             }
             if dropped:
                 st.info(f"Excluded due to insufficient history in {lookback_years}Y window: {', '.join(dropped[:10])}")
+            for w_msg in res.warnings:
+                st.warning(w_msg)
             st.success(f"Portfolio '{port_name}' constructed using **{strategy}** ({res.solver_status}, weight sum = {res.weight_sum*100:.4f}%).")
 
     # Display active portfolio results & Expected Returns / Profit Simulator
@@ -242,7 +250,7 @@ def render(bundle: Dict) -> None:
             max_drawdown=pm["max_drawdown"],
             diversification=res.diversification,
             turnover=res.turnover,
-            cost_pct_annual=res.estimated_cost_rate,
+            cost_pct_annual=res.annualized_cost_rate or res.estimated_cost_rate,
             volatility=res.expected_volatility,
         )
         scenarios = compute_portfolio_scenarios(cap, res.expected_return, res.expected_volatility, yrs, port_rets)
@@ -251,13 +259,13 @@ def render(bundle: Dict) -> None:
         st.subheader(f"2. Portfolio Summary — {st.session_state.get('active_portfolio_name', '')}")
         k1, k2, k3, k4, k5 = st.columns(5)
         with k1:
-            render_kpi_card("Est. Annual Return", format_pct(res.expected_return), f"Net of cost: {format_pct(res.net_expected_return)}", "pos" if res.expected_return >= 0 else "neg", "CAGR")
+            render_kpi_card("Est. Annual Return", format_pct(res.expected_return), f"Net (1× deploy): {format_pct(res.net_expected_return)}", "pos" if res.expected_return >= 0 else "neg", "CAGR")
         with k2:
             render_kpi_card("Portfolio Risk (Vol)", format_pct(res.expected_volatility), f"Max DD: {format_pct(pm['max_drawdown'])}", "warn" if res.expected_volatility > 0.2 else "neutral", "Volatility")
         with k3:
             render_kpi_card("Sharpe Ratio", f"{res.sharpe_ratio:.2f}", f"Sortino: {pm['sortino_ratio']:.2f}", "pos" if res.sharpe_ratio > 0.5 else "neutral", "Sharpe Ratio")
         with k4:
-            render_kpi_card("Total Allocated", format_inr(res.allocations_df["Actual_Invested"].sum(), 0), f"Residual Cash: {format_inr(max(0.0, cap - res.allocations_df['Actual_Invested'].sum()), 0)}")
+            render_kpi_card("Total Allocated", format_inr(res.total_allocated_actual, 0), f"Residual Cash: {format_inr(res.residual_cash, 0)}")
         with k5:
             render_kpi_card("Health Score*", f"{hs['total_score']:.1f}/100", hs["grade"], "pos" if hs["total_score"] >= 65 else "warn")
 

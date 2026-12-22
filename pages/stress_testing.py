@@ -183,6 +183,10 @@ def render(bundle: Dict) -> None:
                 sb["Period_Return"] = sb["Period_Return"].map(lambda v: format_pct(v, 2, signed=True))
                 sb["Initial_Value"] = sb["Initial_Value"].map(lambda v: format_inr(v, 0))
                 sb["PnL"] = sb["PnL"].map(lambda v: format_inr(v, 0))
+                if replay.get("missing_symbols"):
+                    st.warning(f"Excluded pre-IPO / unavailable holdings during this episode (weights renormalized): {', '.join(replay['missing_symbols'])}")
+                if replay.get("partial_missing_symbols"):
+                    st.caption(f"Note: Partial missing trading days forward-neutralized (0%) for: {', '.join(replay['partial_missing_symbols'])}")
                 st.dataframe(sb, width="stretch", hide_index=True)
 
     render_disclaimer()

@@ -59,10 +59,10 @@ def render(bundle: Dict) -> None:
             f"**Effective:** {manifest.get('effective_date', '')}"
         )
 
-    # Filtered series
+    # Filtered series (derive benchmark returns from b_filt so point change & % return share identical endpoints)
     b_filt = bench_df.set_index("Date").sort_index()
     b_filt = filter_by_period(b_filt, period)
-    br_filt = filter_by_period(bench_rets, period)
+    br_filt = b_filt["Adj Close"].pct_change().replace([np.inf, -np.inf], np.nan).dropna()
     pm_filt = filter_by_period(price_matrix, period)
     rt_filt = filter_by_period(returns_df, period)
 

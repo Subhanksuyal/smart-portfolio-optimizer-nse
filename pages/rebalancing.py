@@ -79,9 +79,11 @@ def render(bundle: Dict) -> None:
         status_txt = "REBALANCE RECOMMENDED" if out["needs_rebalance"] else "WITHIN BAND (HOLD)"
         render_kpi_card("Trigger Status", "Trigger" if out["needs_rebalance"] else "Hold", status_txt, "warn" if out["needs_rebalance"] else "pos")
     with k4:
-        render_kpi_card("One-Way Turnover", format_pct(out["one_way_turnover"], 2), f"Traded: {format_inr(out['total_traded_value'], 0)}")
+        tgt_to = out.get("target_one_way_turnover", out["one_way_turnover"])
+        render_kpi_card("Executed Turnover", format_pct(out["one_way_turnover"], 2), f"Full target: {format_pct(tgt_to, 2)} | Traded: {format_inr(out['total_traded_value'], 0)}")
     with k5:
-        render_kpi_card("Est. Trading Cost", format_inr(out["total_est_cost"], 0), f"{out['cost_pct_of_portfolio']*100:.3f}% of value")
+        cash_res = out.get("residual_cash_after_shares_and_cost", 0.0)
+        render_kpi_card("Est. Trading Cost", format_inr(out["total_est_cost"], 0), f"Cash Δ: {format_inr(cash_res, 0)}")
 
     tbl = out["table"]
     fig_rb = go.Figure()

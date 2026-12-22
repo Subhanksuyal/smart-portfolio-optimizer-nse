@@ -43,7 +43,7 @@ def apply_stress_scenario(
         if use_beta_scaling and sym in returns_df.columns and len(benchmark_returns) > 20:
             ba = compute_beta_alpha(returns_df[sym], benchmark_returns)
             if not np.isnan(ba["beta"]):
-                beta = float(np.clip(ba["beta"], 0.1, 2.5))
+                beta = float(np.clip(ba["beta"], -1.0, 2.5))
 
         mkt_impact = market_shock * beta if market_shock != 0 else 0.0
         sec_impact = float(sector_shocks.get(sec, 0.0))
@@ -181,20 +181,39 @@ def replay_historical_crisis(
     start_date: pd.Timestamp,
     end_date: pd.Timestamp,
 ) -> Dict:
-    """Replay actual historical daily returns during a detected market drawdown window."""
+    """Replay actual historical daily returns during a detected market drawdown window.
+
+    Excludes holdings that had not listed yet (all-NaN in the window) and explicitly
+    reports them in ``missing_symbols`` rather than fabricating 0% crisis returns.
+    """
     syms = [s for s in weights.keys() if s in returns_df.columns and weights[s] > 0]
     if not syms:
         return {}
-    sub_r = returns_df.loc[(returns_df.index >= start_date) & (returns_df.index <= end_date), syms].fillna(0.0)
+    raw_r = returns_df.loc[(returns_df.index >= start_date) & (returns_df.index <= end_date), syms]
     sub_b = benchmark_returns.loc[(benchmark_returns.index >= start_date) & (benchmark_returns.index <= end_date)].dropna()
-    if sub_r.empty:
+    if raw_r.empty:
         return {}
 
-    w = np.array([weights[s] for s in syms], dtype=float)
+    # Strictly align dates with benchmark when benchmark data exists
+    if not sub_b.empty:
+        common_idx = raw_r.index.intersection(sub_b.index)
+        if not common_idx.empty:
+            raw_r = raw_r.loc[common_idx]
+            sub_b = sub_b.loc[common_idx]
+
+    missing_symbols = [s for s in syms if raw_r[s].notna().sum() == 0]
+    active_syms = [s for s in syms if s not in missing_symbols]
+    if not active_syms:
+        return {}
+
+    partial_missing = [s for s in active_syms if raw_r[s].isna().any()]
+    sub_r = raw_r[active_syms].fillna(0.0)
+
+    w = np.array([weights[s] for s in active_syms], dtype=float)
     w = w / w.sum()
     port_r = pd.Series(sub_r.values @ w, index=sub_r.index)
     port_curve = portfolio_value * (1.0 + port_r).cumprod()
-    bench_curve = portfolio_value * (1.0 + sub_b).cumprod()
+    bench_curve = portfolio_value * (1.0 + sub_b).cumprod() if not sub_b.empty else pd.Series(dtype=float)
 
     port_ret = float((1.0 + port_r).prod() - 1.0)
     bench_ret = float((1.0 + sub_b).prod() - 1.0) if not sub_b.empty else 0.0
@@ -202,7 +221,7 @@ def replay_historical_crisis(
     b_dd, _, _, _ = compute_max_drawdown(sub_b) if not sub_b.empty else (0.0, pd.Series(dtype=float), None, None)
 
     stock_losses = []
-    for s, wt in zip(syms, w):
+    for s, wt in zip(active_syms, w):
         sr = float((1.0 + sub_r[s]).prod() - 1.0)
         init_v = portfolio_value * wt
         stock_losses.append({
@@ -225,4 +244,7 @@ def replay_historical_crisis(
         "port_curve": port_curve,
         "bench_curve": bench_curve,
         "stock_breakdown": pd.DataFrame(stock_losses).sort_values("PnL"),
+        "missing_symbols": missing_symbols,
+        "partial_missing_symbols": partial_missing,
+        "rebalance_assumption": "Daily constant-weight portfolio replay across active holdings.",
     }

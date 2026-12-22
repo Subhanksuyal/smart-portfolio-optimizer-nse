@@ -63,6 +63,19 @@ def render(bundle: Dict) -> None:
     with c5:
         txn_bps = st.number_input("Txn Cost (bps)", 0.0, 150.0, float(base_c.transaction_cost_bps), step=1.0, key="po_bps")
 
+    prior_mode = st.radio(
+        "Turnover / Cost Baseline for All 8 Strategies",
+        ["Fresh Cash (100% initial buy)", "Rebalance from Equal-Weight", "Rebalance from Active Portfolio"],
+        horizontal=True,
+        key="po_prior_mode",
+    )
+    if prior_mode.startswith("Rebalance from Equal"):
+        prior_weights = {s: 1.0 / len(aligned.columns) for s in aligned.columns}
+    elif prior_mode.startswith("Rebalance from Active"):
+        prior_weights = ap["result"].weights
+    else:
+        prior_weights = None
+
     cons = OptimizationConstraints(
         max_stock_weight=max_w,
         max_sector_weight=max_sec,
@@ -70,7 +83,8 @@ def render(bundle: Dict) -> None:
         risk_aversion=risk_av,
         risk_free_rate=rf,
         transaction_cost_bps=txn_bps,
-        previous_weights=ap["result"].weights,
+        previous_weights=prior_weights,
+        rebalances_per_year=4.0,
     )
 
     tab_all, tab_ef, tab_cost, tab_multi = st.tabs([
@@ -79,6 +93,8 @@ def render(bundle: Dict) -> None:
         "Transaction-Cost-Aware Analysis",
         "Equity vs Multi-Asset Study",
     ])
+
+    pm_aligned = bundle["price_matrix"].reindex(aligned.index)[list(aligned.columns)]
 
     with tab_all:
         rows = []
@@ -91,7 +107,7 @@ def render(bundle: Dict) -> None:
                 latest_prices=latest_prices,
                 capital=cap,
                 constraints=cons,
-                price_matrix=bundle["price_matrix"][list(aligned.columns)],
+                price_matrix=pm_aligned,
             )
             solved_map[method] = res
             if res.success:
@@ -214,9 +230,11 @@ def render(bundle: Dict) -> None:
         style_plotly_fig(fig_ef, height=480, title="Efficient Frontier (Risk vs Expected Return)", x_title="Annualised Volatility (%)", y_title="Expected Annual Return (%)")
         fig_ef.update_layout(hovermode="closest")
         st.plotly_chart(fig_ef, width="stretch")
+        if ef.get("frontier_note"):
+            st.caption(ef["frontier_note"])
 
     with tab_cost:
-        st.markdown("Compare **Traditional Markowitz** vs **Transaction-Cost-Aware Optimisation** starting from an equal-weight existing portfolio.")
+        st.markdown("Compare **Traditional Markowitz** vs **Transaction-Cost-Aware Optimisation** starting from an equal-weight existing portfolio (annualized cost drag assumes quarterly rebalancing = 4×/yr).")
         c_a, c_b, c_c, c_d = st.columns(4)
         brok = c_a.number_input("Brokerage (bps)", 0.0, 50.0, float(st.session_state["brokerage_bps"]), key="tc_brok")
         stat = c_b.number_input("Statutory / STT (bps)", 0.0, 50.0, float(st.session_state["statutory_cost_bps"]), key="tc_stat")
@@ -225,8 +243,8 @@ def render(bundle: Dict) -> None:
         tot_bps = brok + stat + slip
 
         eq_prior = {s: 1.0 / len(aligned.columns) for s in aligned.columns}
-        c_trad = OptimizationConstraints(max_stock_weight=max_w, max_sector_weight=max_sec, risk_aversion=risk_av, risk_free_rate=rf, transaction_cost_bps=tot_bps, previous_weights=eq_prior)
-        c_aware = OptimizationConstraints(max_stock_weight=max_w, max_sector_weight=max_sec, risk_aversion=risk_av, risk_free_rate=rf, transaction_cost_bps=tot_bps, previous_weights=eq_prior, max_turnover=to_lim if to_lim < 1.0 else None)
+        c_trad = OptimizationConstraints(max_stock_weight=max_w, max_sector_weight=max_sec, risk_aversion=risk_av, risk_free_rate=rf, transaction_cost_bps=tot_bps, previous_weights=eq_prior, rebalances_per_year=4.0)
+        c_aware = OptimizationConstraints(max_stock_weight=max_w, max_sector_weight=max_sec, risk_aversion=risk_av, risk_free_rate=rf, transaction_cost_bps=tot_bps, previous_weights=eq_prior, max_turnover=to_lim if to_lim < 1.0 else None, rebalances_per_year=4.0)
 
         r_trad = optimize_portfolio("Markowitz Mean-Variance", aligned, mu, cov, sector_map=sector_map, constraints=c_trad)
         r_aware = optimize_portfolio("Transaction-Cost-Aware", aligned, mu, cov, sector_map=sector_map, constraints=c_aware)
@@ -243,8 +261,8 @@ def render(bundle: Dict) -> None:
                 render_kpi_card("Net Return Diff", format_pct(r_aware.net_expected_return - r_trad.net_expected_return, 3, signed=True), "After single-pass cost deduction")
 
             tc_df = pd.DataFrame([
-                {"Model": "Traditional Markowitz", "Gross Return": format_pct(r_trad.expected_return, 2), "Net Return": format_pct(r_trad.net_expected_return, 2), "Volatility": format_pct(r_trad.expected_volatility, 2), "Turnover": format_pct(r_trad.turnover, 1), "Txn Cost (₹)": format_inr(r_trad.estimated_cost_rate * cap, 0)},
-                {"Model": "Cost-Aware Markowitz", "Gross Return": format_pct(r_aware.expected_return, 2), "Net Return": format_pct(r_aware.net_expected_return, 2), "Volatility": format_pct(r_aware.expected_volatility, 2), "Turnover": format_pct(r_aware.turnover, 1), "Txn Cost (₹)": format_inr(r_aware.estimated_cost_rate * cap, 0)},
+                {"Model": "Traditional Markowitz", "Gross Return": format_pct(r_trad.expected_return, 2), "Net Return": format_pct(r_trad.net_expected_return, 2), "Volatility": format_pct(r_trad.expected_volatility, 2), "Turnover": format_pct(r_trad.turnover, 1), "Txn Cost (₹)": format_inr(r_trad.estimated_cost_rate * cap, 0), "Ann. Cost (4×)": format_pct(r_trad.annualized_cost_rate, 3)},
+                {"Model": "Cost-Aware Markowitz", "Gross Return": format_pct(r_aware.expected_return, 2), "Net Return": format_pct(r_aware.net_expected_return, 2), "Volatility": format_pct(r_aware.expected_volatility, 2), "Turnover": format_pct(r_aware.turnover, 1), "Txn Cost (₹)": format_inr(r_aware.estimated_cost_rate * cap, 0), "Ann. Cost (4×)": format_pct(r_aware.annualized_cost_rate, 3)},
             ])
             st.dataframe(tc_df, width="stretch", hide_index=True)
 
@@ -265,7 +283,7 @@ def render(bundle: Dict) -> None:
         st.markdown(
             "Empirical side-by-side experiment comparing **Equity-Only (NIFTY 50)** vs "
             "**Multi-Asset (Equities + Gold + Silver + G-Sec Bonds + Global Nasdaq 100 ETF)** "
-            "using identical constraints and historical lookback."
+            "using **identical trading dates, starting capital, and user constraints**."
         )
         from modules.preprocessing import align_returns_for_optimization
         from modules.return_estimation import estimate_expected_returns
@@ -279,11 +297,14 @@ def render(bundle: Dict) -> None:
             st.info("No Gold/Bond/Global ETFs found in cache. Refresh the dataset from Reports & Settings.")
         else:
             study_strat = st.selectbox("Strategy for Comparison", ["Maximum Sharpe Ratio", "Minimum Variance", "Risk Parity", "Equal Weight"], key="po_ms_strat")
-            al_eq, kept_eq, _ = align_returns_for_optimization(bundle["price_matrix"], eq_pool, min_history_days=60, lookback_years=3)
-            al_mu, kept_mu, _ = align_returns_for_optimization(bundle["price_matrix"], multi_pool, min_history_days=60, lookback_years=3)
+            al_mu, kept_mu, dropped_mu = align_returns_for_optimization(bundle["price_matrix"], multi_pool, min_history_days=60, lookback_years=3)
+            kept_eq = [s for s in eq_pool if s in kept_mu]
+            # Strict identical evaluation dates for BOTH Equity-Only and Multi-Asset
+            al_eq = al_mu[kept_eq].copy() if (not al_mu.empty and kept_eq) else pd.DataFrame()
 
             if not al_eq.empty and not al_mu.empty:
-                c_ms = OptimizationConstraints(max_stock_weight=max_w, max_sector_weight=max(max_sec, 0.40), risk_free_rate=rf, transaction_cost_bps=txn_bps)
+                st.caption(f"Identical aligned window: **{al_mu.index.min().strftime('%Y-%m-%d')} → {al_mu.index.max().strftime('%Y-%m-%d')}** ({len(al_mu)} trading days). Max Stock: **{max_w*100:.0f}%**, Max Sector: **{max_sec*100:.0f}%**.")
+                c_ms = OptimizationConstraints(max_stock_weight=max_w, max_sector_weight=max_sec, risk_free_rate=rf, transaction_cost_bps=txn_bps)
                 mu_e = estimate_expected_returns(al_eq, method="Shrinkage (Bayes-Stein)", risk_free_rate=rf)
                 cov_e = compute_covariance_matrix(al_eq, method="Ledoit-Wolf")
                 r_eq = optimize_portfolio(study_strat, al_eq, mu_e, cov_e, sector_map=sector_map, constraints=c_ms)
@@ -292,11 +313,14 @@ def render(bundle: Dict) -> None:
                 cov_m = compute_covariance_matrix(al_mu, method="Ledoit-Wolf")
                 r_mu = optimize_portfolio(study_strat, al_mu, mu_m, cov_m, sector_map=sector_map, constraints=c_ms)
 
-                if r_eq.success and r_mu.success:
+                if not r_eq.success or not r_mu.success:
+                    err_msg = r_eq.message if not r_eq.success else r_mu.message
+                    st.warning(f"Constraints were NOT silently relaxed. Could not solve side-by-side comparison: {err_msg}")
+                else:
                     pr_e = compute_portfolio_returns(al_eq, r_eq.weights)
                     pr_m = compute_portfolio_returns(al_mu, r_mu.weights)
-                    me_e = compute_asset_metrics(pr_e, bundle["bench_returns"], risk_free_rate=rf)
-                    me_m = compute_asset_metrics(pr_m, bundle["bench_returns"], risk_free_rate=rf)
+                    me_e = compute_asset_metrics(pr_e, bundle["bench_returns"].reindex(al_mu.index), risk_free_rate=rf)
+                    me_m = compute_asset_metrics(pr_m, bundle["bench_returns"].reindex(al_mu.index), risk_free_rate=rf)
 
                     k1, k2, k3, k4 = st.columns(4)
                     with k1:
@@ -309,17 +333,16 @@ def render(bundle: Dict) -> None:
                         render_kpi_card("Max DD Change", format_pct(me_m["max_drawdown"] - me_e["max_drawdown"], 2, signed=True), f"Multi-Asset DD: {format_pct(me_m['max_drawdown'], 1)}", "pos" if me_m["max_drawdown"] >= me_e["max_drawdown"] else "warn")
 
                     # Cumulative growth comparison
-                    common_idx = pr_e.index.intersection(pr_m.index)
                     fig_ms = go.Figure()
-                    fig_ms.add_trace(go.Scatter(x=common_idx, y=(1.0 + pr_e.loc[common_idx]).cumprod() * 100, name="Equity-Only (NIFTY 50)", line=dict(color="#3b82f6", width=2.0)))
-                    fig_ms.add_trace(go.Scatter(x=common_idx, y=(1.0 + pr_m.loc[common_idx]).cumprod() * 100, name="Multi-Asset (+Gold/Bond/Global)", line=dict(color=t["accent"], width=2.4)))
+                    fig_ms.add_trace(go.Scatter(x=al_mu.index, y=(1.0 + pr_e.loc[al_mu.index]).cumprod() * 100, name="Equity-Only (NIFTY 50)", line=dict(color="#3b82f6", width=2.0)))
+                    fig_ms.add_trace(go.Scatter(x=al_mu.index, y=(1.0 + pr_m.loc[al_mu.index]).cumprod() * 100, name="Multi-Asset (+Gold/Bond/Global)", line=dict(color=t["accent"], width=2.4)))
                     style_plotly_fig(fig_ms, height=350, title=f"Cumulative Growth Comparison ({study_strat}, Base = 100)", y_title="Indexed Value")
                     st.plotly_chart(fig_ms, width="stretch")
 
                     # Correlation of hedge assets to NIFTY 50
                     corr_rows = []
-                    for h in hedge_pool:
-                        al_hb = pd.concat([al_mu[h].rename("h"), bundle["bench_returns"].rename("b")], axis=1, sort=True).dropna()
+                    for h in [x for x in hedge_pool if x in al_mu.columns]:
+                        al_hb = pd.concat([al_mu[h].rename("h"), bundle["bench_returns"].reindex(al_mu.index).rename("b")], axis=1, sort=True).dropna()
                         c_val = float(al_hb["h"].corr(al_hb["b"])) if len(al_hb) > 20 else np.nan
                         corr_rows.append({
                             "Hedge Asset": h,

@@ -23,7 +23,10 @@ def apply_user_session(username: str) -> None:
         "last_pdf_bytes",
         "ai_sens_result",
         "builder_config",
+        "sa_live_data",
     ):
+        st.session_state.pop(k, None)
+    for k in [k for k in list(st.session_state.keys()) if str(k).startswith("rb_val_")]:
         st.session_state.pop(k, None)
 
     st.session_state["is_authenticated"] = True
@@ -56,7 +59,10 @@ def logout_user() -> None:
         "ai_sens_result",
         "builder_config",
         "nav_page",
+        "sa_live_data",
     ):
+        st.session_state.pop(k, None)
+    for k in [k for k in list(st.session_state.keys()) if str(k).startswith("rb_val_")]:
         st.session_state.pop(k, None)
     st.session_state["is_authenticated"] = False
     st.session_state["user_key"] = None
@@ -144,7 +150,7 @@ def render() -> None:
 
         st.markdown(
             f'<div style="text-align:center; font-size:0.72rem; color:{t["muted"]}; margin-top:12px;">'
-            f'Local SQLite auth · PBKDF2-HMAC-SHA256 (120,000 iterations, per-user salt)'
+            f'Local SQLite auth · PBKDF2-HMAC-SHA256 (600,000 iterations for new hashes, per-user salt)'
             f'</div>',
             unsafe_allow_html=True,
         )

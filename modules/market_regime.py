@@ -44,25 +44,30 @@ def detect_regimes_rule_based(
     df["Roll_Return"] = close.pct_change(ret_window)
     df["Roll_Vol"] = df["Return"].rolling(vol_window, min_periods=15).std() * np.sqrt(config.TRADING_DAYS_PER_YEAR)
 
-    # Strictly causal expanding volatility threshold
+    # Strictly causal expanding volatility threshold (no full-sample median look-ahead!)
     df["Vol_Threshold"] = df["Roll_Vol"].expanding(min_periods=90).quantile(vol_percentile)
-    df["Vol_Threshold"] = df["Vol_Threshold"].fillna(df["Roll_Vol"].median())
 
     regimes = []
-    for r in df.itertuples():
-        if pd.isna(r.Roll_Vol) or pd.isna(r.Roll_Return) or pd.isna(r.MA50):
+    for r in df.to_dict(orient="records"):
+        adj_c = r.get("Adj Close")
+        rv = r.get("Roll_Vol")
+        rr = r.get("Roll_Return")
+        ma50 = r.get("MA50")
+        ma200 = r.get("MA200")
+        vt = r.get("Vol_Threshold")
+        if pd.isna(rv) or pd.isna(rr) or pd.isna(ma50) or pd.isna(adj_c):
             regimes.append("Sideways")
             continue
-        if r.Roll_Vol >= r.Vol_Threshold and r.Roll_Vol > 0.16:
+        if pd.notna(vt) and rv >= vt and rv > 0.16:
             regimes.append("High-Volatility")
-        elif r.Close > r.MA50 and r.Roll_Return > 0.03:
-            if not pd.isna(r.MA200) and r.MA50 < r.MA200 and r.Roll_Return < 0.06:
+        elif adj_c > ma50 and rr > 0.03:
+            if pd.notna(ma200) and ma50 < ma200 and rr < 0.06:
                 regimes.append("Sideways")
             else:
                 regimes.append("Bull")
-        elif r.Close < r.MA50 and r.Roll_Return < -0.03:
+        elif adj_c < ma50 and rr < -0.03:
             regimes.append("Bear")
-        elif not pd.isna(r.MA200) and r.Close < r.MA200 and r.Roll_Return < -0.02:
+        elif pd.notna(ma200) and adj_c < ma200 and rr < -0.02:
             regimes.append("Bear")
         else:
             regimes.append("Sideways")
@@ -174,11 +179,12 @@ def compare_static_vs_adaptive(
     regime_col: str = "Regime_Rule",
     defensive_regimes: Tuple[str, ...] = ("Bear", "High-Volatility"),
     cost_bps: float = 17.0,
+    risk_free_rate: float = config.DEFAULT_RISK_FREE_RATE,
 ) -> Dict:
     """Compare static buy-and-hold portfolio vs causal regime-adaptive strategy.
 
     Uses regime observed at t-1 to decide allocation for day t (strictly zero look-ahead!).
-    Deducts switch cost once whenever regime changes.
+    Deducts switch cost multiplicatively on equity (matching backtesting.py).
     """
     reg = regime_df.set_index("Date")[regime_col].shift(1).dropna()
     df = pd.concat([
@@ -191,12 +197,12 @@ def compare_static_vs_adaptive(
 
     is_def = df["Prev_Regime"].isin(defensive_regimes).astype(float)
     switches = is_def.diff().abs().fillna(0.0)
-    cost_rate = cost_bps / 10000.0
+    cost_rate = float(cost_bps) / 10000.0
 
     # Adaptive: 100% Static in Bull/Sideways, 70% Defensive + 30% Static in Bear/High-Vol
     w_def = is_def * 0.70
     gross_adaptive = (1.0 - w_def) * df["Static"] + w_def * df["Defensive"]
-    net_adaptive = gross_adaptive - switches * 0.70 * cost_rate
+    net_adaptive = (1.0 - switches * 0.70 * cost_rate) * (1.0 + gross_adaptive) - 1.0
 
     curves = pd.DataFrame({
         "Static_Portfolio": (1.0 + df["Static"]).cumprod(),
@@ -204,9 +210,9 @@ def compare_static_vs_adaptive(
         "Adaptive_Strategy": (1.0 + net_adaptive).cumprod(),
     }, index=df.index)
 
-    sm = compute_asset_metrics(df["Static"])
-    dm = compute_asset_metrics(df["Defensive"])
-    am = compute_asset_metrics(net_adaptive)
+    sm = compute_asset_metrics(df["Static"], risk_free_rate=risk_free_rate)
+    dm = compute_asset_metrics(df["Defensive"], risk_free_rate=risk_free_rate)
+    am = compute_asset_metrics(net_adaptive, risk_free_rate=risk_free_rate)
 
     metrics = pd.DataFrame([
         {"Strategy": "Static Portfolio", "CAGR": sm["cagr"], "Volatility": sm["annual_volatility"], "Sharpe": sm["sharpe_ratio"], "Max_DD": sm["max_drawdown"], "Switches": 0},

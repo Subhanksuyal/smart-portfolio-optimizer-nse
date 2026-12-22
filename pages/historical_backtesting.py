@@ -54,6 +54,12 @@ def render(bundle: Dict) -> None:
     strat_opts = ["Equal Weight", "Minimum Variance", "Maximum Sharpe Ratio", "Risk Parity", "Transaction-Cost-Aware"]
     sel_strats = st.multiselect("Strategies to Backtest", options=strat_opts, default=strat_opts, key="bt_strats")
 
+    dc1, dc2 = st.columns([1.4, 2.6])
+    with dc1:
+        use_dyn = st.checkbox("Dynamic causal top-N selection at each rebalance?", value=False, key="bt_use_dyn")
+    with dc2:
+        dyn_n = st.slider("Top N stocks per rebalance", 3, max(4, len(sel_syms)), min(8, max(4, len(sel_syms))), disabled=not use_dyn, key="bt_dyn_n") if len(sel_syms) >= 4 else len(sel_syms)
+
     if st.button("Run Walk-Forward Backtest", type="primary", width="stretch", key="bt_run"):
         if len(sel_syms) < 3:
             st.error("Please select at least 3 stocks.")
@@ -76,13 +82,14 @@ def render(bundle: Dict) -> None:
                     max_stock_weight=max_w,
                     max_sector_weight=max_sec,
                     risk_free_rate=st.session_state["risk_free_rate"],
+                    top_n_select=dyn_n if (use_dyn and dyn_n < len(sel_syms)) else None,
                 )
                 st.session_state["last_backtest"] = bt_res
                 log_simulation(
                     user_key=st.session_state["user_key"],
                     sim_type="Walk-Forward Backtest",
                     name=f"{len(sel_syms)} stocks • {rebal_freq} • {train_days}d",
-                    params={"symbols": sel_syms, "train_days": train_days, "freq": rebal_freq, "cost_bps": txn_bps},
+                    params={"symbols": sel_syms, "train_days": train_days, "freq": rebal_freq, "cost_bps": txn_bps, "dynamic_top_n": dyn_n if use_dyn else None},
                     summary={"eval_start": bt_res["eval_start"], "eval_end": bt_res["eval_end"], "strategies": sel_strats},
                 )
             except Exception as exc:
@@ -94,7 +101,14 @@ def render(bundle: Dict) -> None:
         st.info("Configure parameters above and click **Run Walk-Forward Backtest** to execute an out-of-sample simulation.")
         return
 
-    st.success(f"Out-of-sample evaluation window: **{bt['eval_start']} → {bt['eval_end']}** | Rebalance: **{bt['rebalance_freq']}** | Train: **{bt['train_window_days']}d** | Cost: **{bt['transaction_cost_bps']:.1f} bps** one-way.")
+    st.success(
+        f"Out-of-sample evaluation window: **{bt['eval_start']} → {bt['eval_end']}** | "
+        f"Rebalance: **{bt['rebalance_freq']}** | Train: **{bt['train_window_days']}d** | "
+        f"Cost: **{bt['transaction_cost_bps']:.1f} bps** one-way | "
+        f"Selection: **{'Dynamic causal top-N' if bt.get('dynamic_selection') else 'Static pool'}**."
+    )
+    if bt.get("limiting_symbols"):
+        st.caption(f"History alignment note: {bt.get('dropped_pre_ipo_days', 0)} earlier session(s) dropped because of shorter listing history in: **{', '.join(bt['limiting_symbols'][:8])}**.")
 
     # Equity curves chart
     fig_bt = go.Figure()
@@ -144,13 +158,15 @@ def render(bundle: Dict) -> None:
 
     with bt_t1:
         sdf = bt["summary"].copy()
+        excess_col = "Excess_CAGR_vs_NIFTY" if "Excess_CAGR_vs_NIFTY" in sdf.columns else "Alpha_vs_NIFTY"
         disp = pd.DataFrame({
             "Strategy": sdf["Strategy"],
             "Final Value": sdf["Final_Value_Net"].map(lambda v: format_inr(v, 0)),
             "Gross Ret": sdf["Gross_Return"].map(lambda v: format_pct(v, 1, signed=True)),
             "Net Ret": sdf["Net_Return"].map(lambda v: format_pct(v, 1, signed=True)),
             "CAGR (Net)": sdf["CAGR_Net"].map(lambda v: format_pct(v, 1, signed=True)),
-            "Alpha vs NIFTY": sdf["Alpha_vs_NIFTY"].map(lambda v: format_pct(v, 1, signed=True)),
+            "Excess CAGR": sdf[excess_col].map(lambda v: format_pct(v, 1, signed=True)),
+            "CAPM Alpha": sdf["CAPM_Alpha"].map(lambda v: format_pct(v, 1, signed=True) if pd.notna(v) else "—") if "CAPM_Alpha" in sdf.columns else "—",
             "Vol": sdf["Volatility"].map(lambda v: format_pct(v, 1)),
             "Sharpe": sdf["Sharpe_Net"].map(lambda v: f"{v:.2f}"),
             "Max DD": sdf["Max_Drawdown"].map(lambda v: format_pct(v, 1)),

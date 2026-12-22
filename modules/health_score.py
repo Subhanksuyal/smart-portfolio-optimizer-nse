@@ -116,7 +116,7 @@ def compute_portfolio_health_score(
         "Sector Concentration": f"Largest sector={max_sector_w*100:.1f}% across {n_sectors} active sector(s).",
         "Drawdown Exposure": f"Historical max drawdown={max_drawdown*100:.1f}%.",
         "Allocation Stability": f"One-way turnover={turnover*100:.1f}%, volatility={volatility*100:.1f}%.",
-        "Transaction-Cost Efficiency": f"Estimated cost drag={cost_pct_annual*100:.3f}% per rebalance.",
+        "Transaction-Cost Efficiency": f"Estimated annualised cost drag={cost_pct_annual*100:.3f}%.",
     }
 
     return {
