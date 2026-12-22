@@ -535,9 +535,15 @@ def append_asset_to_cache(asset_df: pd.DataFrame, meta_info: Dict) -> bool:
     stocks, bench, meta, manifest = load_cached_data()
     sym = str(meta_info["symbol"]).upper()
 
+    # Validate & clean live-fetched rows before persisting into cache
+    from modules.preprocessing import validate_and_clean_stocks
+    cleaned_asset, _ = validate_and_clean_stocks(asset_df)
+    if cleaned_asset.empty:
+        return False
+
     # Replace any existing rows for that symbol
     stocks = stocks[stocks["Symbol"] != sym]
-    stocks = pd.concat([stocks, asset_df], ignore_index=True)
+    stocks = pd.concat([stocks, cleaned_asset], ignore_index=True)
     stocks = stocks.sort_values(["Symbol", "Date"]).drop_duplicates(subset=["Date", "Symbol"], keep="last").reset_index(drop=True)
 
     if "asset_class" not in meta.columns:
@@ -556,9 +562,9 @@ def append_asset_to_cache(asset_df: pd.DataFrame, meta_info: Dict) -> bool:
         "constituent_source": "user_live_lookup",
         "asset_class": meta_info.get("asset_class", "Custom Lookup"),
         "has_data": True,
-        "row_count": int(len(asset_df)),
-        "first_date": meta_info.get("first_date", ""),
-        "last_date": meta_info.get("last_date", ""),
+        "row_count": int(len(cleaned_asset)),
+        "first_date": pd.to_datetime(cleaned_asset["Date"]).min().strftime("%Y-%m-%d"),
+        "last_date": pd.to_datetime(cleaned_asset["Date"]).max().strftime("%Y-%m-%d"),
     }])
     meta = pd.concat([meta, new_row], ignore_index=True)
 
@@ -568,6 +574,8 @@ def append_asset_to_cache(asset_df: pd.DataFrame, meta_info: Dict) -> bool:
     manifest["downloaded_stocks"] = int(stocks["Symbol"].nunique())
     manifest["total_constituents"] = int(len(meta))
     manifest["total_stock_rows"] = int(len(stocks))
+    manifest["actual_min_date"] = pd.to_datetime(stocks["Date"]).min().strftime("%Y-%m-%d")
+    manifest["actual_max_date"] = pd.to_datetime(stocks["Date"]).max().strftime("%Y-%m-%d")
     manifest["last_updated_utc"] = datetime.now(timezone.utc).isoformat()
     manifest["asset_class_counts"] = {str(k): int(v) for k, v in meta[meta["has_data"]]["asset_class"].value_counts().to_dict().items()}
     tmp_manifest = config.MANIFEST_PATH.with_suffix(".json.tmp")

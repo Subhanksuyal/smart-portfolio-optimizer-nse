@@ -128,7 +128,14 @@ def render(bundle: Dict) -> None:
         if mv_res.success:
             def_rets = compute_portfolio_returns(ap["aligned_returns"], mv_res.weights)
             tot_bps = st.session_state["brokerage_bps"] + st.session_state["statutory_cost_bps"] + st.session_state["slippage_bps"]
-            cmp = compare_static_vs_adaptive(port_rets, def_rets, reg_df, regime_col=regime_col, cost_bps=tot_bps)
+            cmp = compare_static_vs_adaptive(
+                port_rets,
+                def_rets,
+                reg_df,
+                regime_col=regime_col,
+                cost_bps=tot_bps,
+                risk_free_rate=st.session_state["risk_free_rate"],
+            )
             if not cmp["curves"].empty:
                 fig_ad = go.Figure()
                 for col_name, lbl, colr in [

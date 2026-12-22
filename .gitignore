@@ -13,4 +13,5 @@ database/*.db-wal
 database/*.db-shm
 reports/*.pdf
 reports/*.csv
+!reports/eval_*.csv
 .DS_Store

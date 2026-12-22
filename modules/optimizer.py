@@ -50,6 +50,8 @@ class OptimizationConstraints:
     )
     previous_weights: Optional[Dict[str, float]] = None
     target_return: Optional[float] = None
+    # Number of rebalances per year used to annualize cost drag inside Transaction-Cost-Aware objective
+    rebalances_per_year: float = 4.0
 
 
 @dataclass
@@ -63,13 +65,17 @@ class OptimizationResult:
     sharpe_ratio: float = 0.0
     turnover: float = 0.0
     estimated_cost_rate: float = 0.0
+    annualized_cost_rate: float = 0.0
     net_expected_return: float = 0.0
+    residual_cash: float = 0.0
+    total_allocated_actual: float = 0.0
     allocations_df: pd.DataFrame = field(default_factory=pd.DataFrame)
     risk_contrib_df: pd.DataFrame = field(default_factory=pd.DataFrame)
     diversification: Dict = field(default_factory=dict)
     solver_status: str = ""
     weight_sum: float = 0.0
     infeasibility_reasons: List[str] = field(default_factory=list)
+    warnings: List[str] = field(default_factory=list)
 
 
 def check_feasibility(
@@ -388,14 +394,16 @@ def optimize_portfolio(
         )
 
     prev_w_dict = constraints.previous_weights or {}
+    exited_turnover_weight = 0.0
     if prev_w_dict:
         prev_w = np.array([float(prev_w_dict.get(s, 0.0)) for s in symbols], dtype=float)
-        if prev_w.sum() > 0:
-            prev_w = prev_w / prev_w.sum()
+        # Account for positions held previously that are no longer in the active `symbols` slice
+        exited_turnover_weight = float(sum(float(v) for k, v in prev_w_dict.items() if k not in symbols and float(v) > 0.0))
     else:
         prev_w = np.full(n, 1.0 / n, dtype=float)
 
     cost_rate = float(constraints.transaction_cost_bps) / 10000.0
+    rebal_per_yr = max(1.0, float(getattr(constraints, "rebalances_per_year", 4.0)))
     rf = float(constraints.risk_free_rate)
     bounds = [(float(constraints.min_stock_weight), float(constraints.max_stock_weight)) for _ in range(n)]
     scipy_cons = _build_scipy_constraints(symbols, sector_map, mu, cov, constraints, prev_w if constraints.previous_weights else None)
@@ -465,13 +473,14 @@ def optimize_portfolio(
         elif method == "Transaction-Cost-Aware":
             lam = float(constraints.risk_aversion)
             def obj(w):
-                # Smooth L1 approximation for turnover penalty inside SLSQP
+                # Smooth L1 approximation for exact one-way turnover (including exited assets)
                 eps = 1e-6
-                turnover = 0.5 * float(np.sum(np.sqrt((w - prev_w) ** 2 + eps)))
+                active_to = 0.5 * (float(np.sum(np.sqrt((w - prev_w) ** 2 + eps))) + exited_turnover_weight)
+                # Annualized transaction-cost drag matching annualized mu & cov
+                ann_cost_drag = cost_rate * active_to * rebal_per_yr
                 port_ret = float(mu @ w)
                 port_var = float(w.T @ cov @ w)
-                # Deduct cost once in objective
-                return -(port_ret - cost_rate * turnover - 0.5 * lam * port_var)
+                return -(port_ret - ann_cost_drag - 0.5 * lam * port_var)
         else:
             return OptimizationResult(False, method, f"Unknown optimisation method: {method}", solver_status="UNKNOWN_METHOD")
 
@@ -530,18 +539,34 @@ def optimize_portfolio(
     exp_vol = float(np.sqrt(max(float(best_w.T @ cov @ best_w), 0.0)))
     sharpe = (exp_ret - rf) / exp_vol if exp_vol > 1e-10 else 0.0
 
-    # Turnover relative to previous weights (if none provided, assume building fresh from cash = 100% buy = 0.5 one-way or 1.0 buy)
+    # Standardized turnover convention (matches backtesting.py):
+    # - Rebalancing existing portfolio: exact one-way turnover = 0.5 * sum(|w_new - w_old|) over union of symbols
+    # - Fresh cash deployment (previous_weights is None): 1.0 (100% buy side)
     if constraints.previous_weights:
         turnover = compute_turnover(constraints.previous_weights, weights_dict)
+        ann_cost_rate = turnover * cost_rate * rebal_per_yr
     else:
-        turnover = 0.5  # single-side reference for fresh investment reporting
+        turnover = 1.0
+        ann_cost_rate = turnover * cost_rate  # one-time initial purchase drag
     est_cost_rate = turnover * cost_rate
     net_ret = exp_ret - est_cost_rate
 
-    alloc_df, rc_df, _ = _build_allocation_table(
+    alloc_df, rc_df, residual_cash = _build_allocation_table(
         weights_dict, mu_series, cov_df, sector_map, company_map, latest_prices, capital, method, constraints.previous_weights
     )
+    total_actual = float(alloc_df["Actual_Invested"].sum()) if (not alloc_df.empty and "Actual_Invested" in alloc_df.columns) else float(capital - residual_cash)
     div_metrics = compute_diversification_metrics(weights_dict, sector_map, cov_df)
+
+    opt_warnings: List[str] = []
+    active_count = sum(1 for w in weights_dict.values() if w > 1e-3)
+    if constraints.min_holdings > 1 and active_count < constraints.min_holdings:
+        opt_warnings.append(
+            f"Continuous SLSQP produced {active_count} active holding(s) (>0.1%), below requested min_holdings={constraints.min_holdings}."
+        )
+    if not constraints.previous_weights and method == "Transaction-Cost-Aware":
+        opt_warnings.append(
+            "No previous_weights provided; Transaction-Cost-Aware used an equal-weight reference inside the objective while reporting 100% initial buy turnover."
+        )
 
     return OptimizationResult(
         success=True,
@@ -553,12 +578,16 @@ def optimize_portfolio(
         sharpe_ratio=sharpe,
         turnover=turnover,
         estimated_cost_rate=est_cost_rate,
+        annualized_cost_rate=ann_cost_rate,
         net_expected_return=net_ret,
+        residual_cash=float(residual_cash),
+        total_allocated_actual=total_actual,
         allocations_df=alloc_df,
         risk_contrib_df=rc_df,
         diversification=div_metrics,
         solver_status=solver_status,
         weight_sum=float(sum(weights_dict.values())),
+        warnings=opt_warnings,
     )
 
 
@@ -656,6 +685,12 @@ def compute_efficient_frontier(
         "min_var": mv_res if mv_res.success else None,
         "max_sharpe": ms_res if ms_res.success else None,
         "max_return": mr_res if mr_res.success else None,
+        "frontier_note": (
+            "Note: Standard Efficient Frontier traces unconstrained-turnover / unconstrained-volatility "
+            "stock-and-sector-capped minimum-variance portfolios across target returns."
+            if (constraints.volatility_cap is not None or constraints.max_turnover is not None)
+            else ""
+        ),
     }
 
 
@@ -666,40 +701,49 @@ def compute_portfolio_scenarios(
     years: float,
     historical_portfolio_returns: Optional[pd.Series] = None,
 ) -> Dict:
-    """Estimate base, optimistic, and pessimistic portfolio outcomes transparently."""
-    t = max(float(years), 1.0 / 12.0)
-    # 1-sigma log-normal drift approximation + historical check
-    base_rate = float(exp_annual_return)
-    sigma_ann = float(exp_annual_vol)
-    # Uncertainty narrows annually as sigma / sqrt(t)
-    opt_rate = base_rate + 0.6745 * sigma_ann / np.sqrt(t)  # ~75th percentile
-    pess_rate = max(-0.45, base_rate - 0.6745 * sigma_ann / np.sqrt(t))  # ~25th percentile
+    """Estimate base, optimistic, and pessimistic portfolio outcomes using log-normal (GBM) compounding.
 
-    def _fv(rate: float) -> float:
-        return float(initial_amount * ((1.0 + rate) ** t))
+    Applies Ito variance drag (-0.5 * sigma^2) so median compound growth reflects
+    realistic geometric compounding rather than overstated arithmetic drift.
+    """
+    t = max(float(years), 1.0 / 12.0)
+    mu_a = float(exp_annual_return)
+    sigma_ann = max(0.0, float(exp_annual_vol))
+    # Continuous-time geometric median drift: mu_g = mu - 0.5 * sigma^2
+    log_drift = mu_a - 0.5 * (sigma_ann ** 2)
+    z = 0.67448975  # 25th / 75th standard normal quantile
+
+    fv_base = float(initial_amount * np.exp(log_drift * t))
+    fv_opt = float(initial_amount * np.exp(log_drift * t + z * sigma_ann * np.sqrt(t)))
+    fv_pess = float(initial_amount * np.exp(log_drift * t - z * sigma_ann * np.sqrt(t)))
+
+    # Equivalent annualized CAGR implied by each horizon terminal value
+    base_rate = (fv_base / initial_amount) ** (1.0 / t) - 1.0 if initial_amount > 0 else mu_a
+    opt_rate = (fv_opt / initial_amount) ** (1.0 / t) - 1.0 if initial_amount > 0 else mu_a
+    pess_rate = (fv_pess / initial_amount) ** (1.0 / t) - 1.0 if initial_amount > 0 else mu_a
 
     one_year_base = initial_amount * base_rate
-    one_year_var95 = None
+    daily_var95_inr = None
     if historical_portfolio_returns is not None and len(historical_portfolio_returns) > 30:
-        one_year_var95 = float(np.percentile(historical_portfolio_returns.dropna().values, 5) * initial_amount)
+        daily_var95_inr = float(np.percentile(historical_portfolio_returns.dropna().values, 5) * initial_amount)
 
     return {
         "initial_amount": float(initial_amount),
         "years": t,
-        "base_rate": base_rate,
-        "optimistic_rate": opt_rate,
-        "pessimistic_rate": pess_rate,
-        "est_annual_profit_base": one_year_base,
-        "future_value_base": _fv(base_rate),
-        "future_value_optimistic": _fv(opt_rate),
-        "future_value_pessimistic": _fv(pess_rate),
-        "gain_base": _fv(base_rate) - initial_amount,
-        "gain_optimistic": _fv(opt_rate) - initial_amount,
-        "gain_pessimistic": _fv(pess_rate) - initial_amount,
-        "daily_var95_inr": one_year_var95,
+        "base_rate": float(base_rate),
+        "optimistic_rate": float(opt_rate),
+        "pessimistic_rate": float(pess_rate),
+        "est_annual_profit_base": float(one_year_base),
+        "future_value_base": fv_base,
+        "future_value_optimistic": fv_opt,
+        "future_value_pessimistic": fv_pess,
+        "gain_base": fv_base - initial_amount,
+        "gain_optimistic": fv_opt - initial_amount,
+        "gain_pessimistic": fv_pess - initial_amount,
+        "daily_var95_inr": daily_var95_inr,
         "assumptions": (
-            f"Projected using annualised historical drift ({base_rate*100:.2f}%), "
-            f"volatility ({sigma_ann*100:.2f}%), and ±0.6745·σ/√T bands (approx. 25th–75th "
-            "percentile). Not a guarantee of future profits."
+            f"Log-normal (GBM) compound scenarios with variance drag (-½σ²): drift {mu_a*100:.2f}%, "
+            f"geometric median {base_rate*100:.2f}%, volatility {sigma_ann*100:.2f}%, "
+            f"25th–75th percentile band (±0.6745·σ√T). Not a guarantee of future profits."
         ),
     }

@@ -61,6 +61,18 @@ def build_risk_summary_df(metrics: Dict, diversification: Dict, manifest: Dict, 
     return pd.DataFrame(rows, columns=["Metric", "Value"])
 
 
+from xml.sax.saxutils import escape as _xml_escape
+
+
+def _esc(val: object) -> str:
+    return _xml_escape(str(val if val is not None else ""))
+
+
+def _pdf_inr(val: Optional[float], decimals: int = 0) -> str:
+    """Format INR for standard ReportLab Helvetica fonts (which lack the ₹ glyph)."""
+    return format_inr(val, decimals=decimals).replace("₹", "Rs. ")
+
+
 def generate_pdf_report(
     portfolio_name: str,
     strategy: str,
@@ -94,17 +106,17 @@ def generate_pdf_report(
 
     story = []
     generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    story.append(Paragraph(config.APP_NAME, title_style))
+    story.append(Paragraph(_esc(config.APP_NAME), title_style))
     story.append(Paragraph(
-        f"Portfolio Analysis Report &nbsp;|&nbsp; <b>{portfolio_name}</b> &nbsp;|&nbsp; Generated: {generated_at}",
+        f"Portfolio Analysis Report &nbsp;|&nbsp; <b>{_esc(portfolio_name)}</b> &nbsp;|&nbsp; Generated: {_esc(generated_at)}",
         subtitle_style,
     ))
     story.append(HRFlowable(width="100%", thickness=1.2, color=colors.HexColor("#0f766e"), spaceAfter=8))
 
     # Overview metadata table
     meta_rows = [
-        ["Strategy", strategy, "Initial Capital", format_inr(capital, decimals=0)],
-        ["Universe", manifest.get("universe", "NIFTY 50"), "Effective Date", manifest.get("effective_date", "N/A")],
+        ["Strategy", strategy, "Initial Capital", _pdf_inr(capital, decimals=0)],
+        ["Universe", manifest.get("universe", "NIFTY 50"), "Effective/Fetch Date", manifest.get("effective_date", "N/A")],
         ["Dataset Range", f"{manifest.get('actual_min_date', 'N/A')} to {manifest.get('actual_max_date', 'N/A')}", "Benchmark", manifest.get("benchmark_symbol", "^NSEI")],
         ["Source", "NSE / Yahoo Finance (yfinance)", "Health Score", f"{health_score['total_score']:.1f}/100 ({health_score['grade']})" if health_score else "N/A"],
     ]
@@ -122,7 +134,7 @@ def generate_pdf_report(
     story.append(meta_tbl)
 
     # Risk & Return Summary
-    story.append(Paragraph("1. Portfolio Performance & Risk Summary", h2_style))
+    story.append(Paragraph("1. Portfolio Performance &amp; Risk Summary", h2_style))
     m_rows = [
         ["Metric", "Value", "Metric", "Value"],
         ["Expected / Ann. Return", format_pct(metrics.get("annual_return")), "Sharpe Ratio", f"{metrics.get('sharpe_ratio', 0):.2f}"],
@@ -146,13 +158,14 @@ def generate_pdf_report(
     # Recommended Holdings
     story.append(Paragraph("2. Recommended Portfolio Allocation", h2_style))
     if allocations_df is not None and not allocations_df.empty:
+        max_pdf_rows = 30
         h_rows = [["Symbol", "Sector", "Weight %", "Alloc. (INR)", "Price (INR)", "Shares", "Risk %"]]
-        for r in allocations_df.head(30).to_dict(orient="records"):
+        for r in allocations_df.head(max_pdf_rows).to_dict(orient="records"):
             h_rows.append([
                 str(r.get("Symbol", "")),
                 str(r.get("Sector", ""))[:22],
                 f"{float(r.get('Weight', 0)) * 100:.2f}%",
-                format_inr(r.get("Allocated_Amount", 0), decimals=0).replace("₹", "Rs. "),
+                _pdf_inr(r.get("Allocated_Amount", 0), decimals=0),
                 f"{float(r.get('Latest_Price', 0)):,.1f}",
                 str(int(r.get("Whole_Shares", 0))),
                 f"{float(r.get('Risk_Contribution_Pct', 0)) * 100:.1f}%",
@@ -169,6 +182,11 @@ def generate_pdf_report(
             ("PADDING", (0, 0), (-1, -1), 4),
         ]))
         story.append(h_tbl)
+        if len(allocations_df) > max_pdf_rows:
+            story.append(Paragraph(
+                f"<i>Note: Showing top {max_pdf_rows} of {len(allocations_df)} holdings. Export Allocation CSV for the complete table.</i>",
+                small_style,
+            ))
     else:
         story.append(Paragraph("No holdings available.", body_style))
 
@@ -176,18 +194,18 @@ def generate_pdf_report(
     if health_score:
         story.append(Paragraph("3. Portfolio Health Score Breakdown (Analytical Metric)", h2_style))
         story.append(Paragraph(
-            f"<b>Overall Score: {health_score['total_score']:.1f} / 100 ({health_score['grade']})</b>. "
-            f"{health_score['formula_text']}",
+            f"<b>Overall Score: {health_score['total_score']:.1f} / 100 ({_esc(health_score['grade'])})</b>. "
+            f"{_esc(health_score['formula_text'])}",
             body_style,
         ))
         story.append(Spacer(1, 4))
         hs_rows = [["Component", "Weight", "Score / 100", "Basis"]]
         for k, w in health_score["component_weights"].items():
             hs_rows.append([
-                k,
+                str(k),
                 f"{w*100:.0f}%",
                 f"{health_score['sub_scores'][k]:.1f}",
-                health_score["explanations"][k],
+                str(health_score["explanations"][k]),
             ])
         hs_tbl = Table(hs_rows, colWidths=[4.2 * cm, 1.8 * cm, 2.3 * cm, 9.3 * cm])
         hs_tbl.setStyle(TableStyle([
@@ -230,13 +248,15 @@ def generate_pdf_report(
     # Assumptions & Limitations
     story.append(Spacer(1, 8))
     story.append(HRFlowable(width="100%", thickness=0.6, color=colors.HexColor("#cbd5e1"), spaceAfter=5))
-    story.append(Paragraph("Assumptions, Benchmark Notes & Disclaimers", ParagraphStyle("DiscTitle", parent=styles["Normal"], fontSize=8.5, fontName="Helvetica-Bold", textColor=colors.HexColor("#334155"))))
+    story.append(Paragraph("Assumptions, Benchmark Notes &amp; Disclaimers", ParagraphStyle("DiscTitle", parent=styles["Normal"], fontSize=8.5, fontName="Helvetica-Bold", textColor=colors.HexColor("#334155"))))
     if assumptions_text:
-        story.append(Paragraph(assumptions_text, small_style))
-    story.append(Paragraph(manifest.get("benchmark_note", ""), small_style))
-    story.append(Paragraph(manifest.get("survivorship_bias_note", ""), small_style))
+        story.append(Paragraph(_esc(assumptions_text), small_style))
+    if manifest.get("benchmark_note"):
+        story.append(Paragraph(_esc(manifest.get("benchmark_note", "")), small_style))
+    if manifest.get("survivorship_bias_note"):
+        story.append(Paragraph(_esc(manifest.get("survivorship_bias_note", "")), small_style))
     story.append(Spacer(1, 3))
-    story.append(Paragraph(config.DISCLAIMER_TEXT, small_style))
+    story.append(Paragraph(_esc(config.DISCLAIMER_TEXT), small_style))
 
     doc.build(story)
     return buffer.getvalue()

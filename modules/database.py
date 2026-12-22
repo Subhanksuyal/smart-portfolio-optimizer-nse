@@ -128,9 +128,50 @@ def init_db(db_path: Optional[Path] = None) -> None:
 
 # ---------------- Authentication (PBKDF2-HMAC-SHA256) ----------------
 
-def _hash_password(password: str, salt: str) -> str:
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000)
-    return dk.hex()
+_PBKDF2_NEW_ITERATIONS = 600_000
+_PBKDF2_LEGACY_ITERATIONS = 120_000
+
+
+def _normalize_user_key(user_key: Optional[str], *, allow_all: bool = False) -> Optional[str]:
+    """Validate and normalize a user_key. Rejects missing/blank identifiers by default."""
+    if user_key is None:
+        if allow_all:
+            return None
+        raise ValueError("A valid user_key is required for this database operation.")
+    cleaned = str(user_key).strip().lower()
+    if not cleaned:
+        if allow_all:
+            return None
+        raise ValueError("user_key cannot be empty.")
+    if not cleaned.replace("_", "").replace(".", "").replace("-", "").isalnum():
+        raise ValueError(f"Invalid user_key identifier: {user_key!r}")
+    return cleaned
+
+
+def _hash_password(password: str, salt: str, iterations: int = _PBKDF2_NEW_ITERATIONS) -> str:
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), int(iterations))
+    if iterations == _PBKDF2_LEGACY_ITERATIONS:
+        return dk.hex()
+    return f"pbkdf2_sha256${int(iterations)}${dk.hex()}"
+
+
+def _verify_password(password: str, salt: str, stored_hash: str) -> bool:
+    if stored_hash.startswith("pbkdf2_sha256$"):
+        parts = stored_hash.split("$", 2)
+        if len(parts) != 3:
+            return False
+        try:
+            iters = int(parts[1])
+        except ValueError:
+            return False
+        expected = parts[2]
+        actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), iters).hex()
+        return hmac.compare_digest(actual, expected)
+    # Backward compatibility for legacy 120,000-iteration raw hex hashes
+    actual_legacy = hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), salt.encode("utf-8"), _PBKDF2_LEGACY_ITERATIONS
+    ).hex()
+    return hmac.compare_digest(actual_legacy, stored_hash)
 
 
 def register_user(
@@ -153,7 +194,7 @@ def register_user(
         return False, "Password must be at least 6 characters."
 
     salt = secrets.token_hex(16)
-    pw_hash = _hash_password(password, salt)
+    pw_hash = _hash_password(password, salt, iterations=_PBKDF2_NEW_ITERATIONS)
     now = datetime.now(timezone.utc).isoformat()
     conn = _get_conn(db_path)
     try:
@@ -181,8 +222,7 @@ def authenticate_user(username: str, password: str, db_path: Optional[Path] = No
         row = conn.execute("SELECT password_hash, salt FROM users WHERE username = ?", (uname,)).fetchone()
         if not row:
             return False, "Invalid username or password."
-        check = _hash_password(password, row["salt"])
-        if hmac.compare_digest(check, row["password_hash"]):
+        if _verify_password(password, row["salt"], row["password_hash"]):
             return True, uname
         return False, "Invalid username or password."
     finally:
@@ -232,9 +272,12 @@ def change_password(
 # ---------------- Preferences ----------------
 
 def save_preferences(user_key: str, prefs: Dict, db_path: Optional[Path] = None) -> None:
+    uk = _normalize_user_key(user_key)
     now = datetime.now(timezone.utc).isoformat()
     conn = _get_conn(db_path)
     try:
+        existing = conn.execute("SELECT * FROM user_preferences WHERE user_key = ?", (uk,)).fetchone()
+        base = dict(existing) if existing else {}
         conn.execute(
             """
             INSERT INTO user_preferences (
@@ -253,15 +296,15 @@ def save_preferences(user_key: str, prefs: Dict, db_path: Optional[Path] = None)
                 updated_at=excluded.updated_at
             """,
             (
-                user_key,
-                prefs.get("theme", "dark"),
-                float(prefs.get("risk_free_rate", config.DEFAULT_RISK_FREE_RATE)),
-                float(prefs.get("inflation_rate", config.DEFAULT_INFLATION_RATE)),
-                float(prefs.get("default_capital", 500000.0)),
-                float(prefs.get("default_sip", 15000.0)),
-                float(prefs.get("brokerage_bps", config.DEFAULT_BROKERAGE_BPS)),
-                float(prefs.get("statutory_cost_bps", config.DEFAULT_STATUTORY_COST_BPS)),
-                float(prefs.get("slippage_bps", config.DEFAULT_SLIPPAGE_BPS)),
+                uk,
+                prefs.get("theme", base.get("theme", "dark")),
+                float(prefs.get("risk_free_rate", base.get("risk_free_rate", config.DEFAULT_RISK_FREE_RATE))),
+                float(prefs.get("inflation_rate", base.get("inflation_rate", config.DEFAULT_INFLATION_RATE))),
+                float(prefs.get("default_capital", base.get("default_capital", 500000.0))),
+                float(prefs.get("default_sip", base.get("default_sip", 15000.0))),
+                float(prefs.get("brokerage_bps", base.get("brokerage_bps", config.DEFAULT_BROKERAGE_BPS))),
+                float(prefs.get("statutory_cost_bps", base.get("statutory_cost_bps", config.DEFAULT_STATUTORY_COST_BPS))),
+                float(prefs.get("slippage_bps", base.get("slippage_bps", config.DEFAULT_SLIPPAGE_BPS))),
                 now,
             ),
         )
@@ -271,13 +314,14 @@ def save_preferences(user_key: str, prefs: Dict, db_path: Optional[Path] = None)
 
 
 def load_preferences(user_key: str, db_path: Optional[Path] = None) -> Dict:
+    uk = _normalize_user_key(user_key)
     conn = _get_conn(db_path)
     try:
-        row = conn.execute("SELECT * FROM user_preferences WHERE user_key = ?", (user_key,)).fetchone()
+        row = conn.execute("SELECT * FROM user_preferences WHERE user_key = ?", (uk,)).fetchone()
         if row:
             return dict(row)
         return {
-            "user_key": user_key,
+            "user_key": uk,
             "theme": "dark",
             "risk_free_rate": config.DEFAULT_RISK_FREE_RATE,
             "inflation_rate": config.DEFAULT_INFLATION_RATE,
@@ -313,6 +357,7 @@ def save_portfolio(
     db_path: Optional[Path] = None,
 ) -> int:
     """Persist a portfolio and all its holdings atomically. Returns portfolio_id."""
+    uk = _normalize_user_key(user_key)
     if not name or not name.strip():
         raise ValueError("Portfolio name cannot be empty.")
     now = datetime.now(timezone.utc).isoformat()
@@ -327,7 +372,7 @@ def save_portfolio(
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                user_key, name.strip(), description.strip(), strategy, risk_profile,
+                uk, name.strip(), description.strip(), strategy, risk_profile,
                 float(initial_capital), float(monthly_sip), int(horizon_years),
                 expected_return, expected_volatility, sharpe_ratio, max_drawdown,
                 health_score, json.dumps(constraints_dict or {}), now, now,
@@ -373,25 +418,39 @@ def save_portfolio(
         conn.close()
 
 
-def list_portfolios(user_key: Optional[str] = None, db_path: Optional[Path] = None) -> pd.DataFrame:
+def list_portfolios(
+    user_key: str,
+    db_path: Optional[Path] = None,
+    *,
+    allow_all: bool = False,
+) -> pd.DataFrame:
+    """List saved portfolios scoped strictly to user_key (rejects missing user_key by default)."""
+    uk = _normalize_user_key(user_key, allow_all=allow_all)
     conn = _get_conn(db_path)
     try:
-        if user_key:
-            df = pd.read_sql_query(
+        if uk is not None:
+            return pd.read_sql_query(
                 "SELECT * FROM portfolios WHERE user_key = ? ORDER BY updated_at DESC",
-                conn, params=(user_key,),
+                conn, params=(uk,),
             )
-        else:
-            df = pd.read_sql_query("SELECT * FROM portfolios ORDER BY updated_at DESC", conn)
-        return df
+        return pd.read_sql_query("SELECT * FROM portfolios ORDER BY updated_at DESC", conn)
     finally:
         conn.close()
 
 
-def get_portfolio(portfolio_id: int, db_path: Optional[Path] = None) -> Tuple[Optional[Dict], pd.DataFrame]:
+def get_portfolio(
+    portfolio_id: int,
+    user_key: str,
+    db_path: Optional[Path] = None,
+) -> Tuple[Optional[Dict], pd.DataFrame]:
+    """Fetch a single portfolio and its holdings ONLY if owned by user_key."""
+    uk = _normalize_user_key(user_key)
     conn = _get_conn(db_path)
     try:
-        row = conn.execute("SELECT * FROM portfolios WHERE id = ?", (int(portfolio_id),)).fetchone()
+        row = conn.execute(
+            "SELECT * FROM portfolios WHERE id = ? AND user_key = ?",
+            (int(portfolio_id), uk),
+        ).fetchone()
         if not row:
             return None, pd.DataFrame()
         holdings = pd.read_sql_query(
@@ -409,29 +468,45 @@ def update_portfolio_meta(
     description: str,
     monthly_sip: float,
     horizon_years: int,
+    user_key: str,
     db_path: Optional[Path] = None,
-) -> None:
+) -> bool:
+    """Update portfolio metadata ONLY if owned by user_key. Returns True if updated."""
+    uk = _normalize_user_key(user_key)
+    if not name or not name.strip():
+        raise ValueError("Portfolio name cannot be empty.")
     now = datetime.now(timezone.utc).isoformat()
     conn = _get_conn(db_path)
     try:
-        conn.execute(
+        cur = conn.execute(
             """
             UPDATE portfolios
             SET name=?, description=?, monthly_sip=?, horizon_years=?, updated_at=?
-            WHERE id=?
+            WHERE id=? AND user_key=?
             """,
-            (name.strip(), description.strip(), float(monthly_sip), int(horizon_years), now, int(portfolio_id)),
+            (name.strip(), description.strip(), float(monthly_sip), int(horizon_years), now, int(portfolio_id), uk),
         )
         conn.commit()
+        return cur.rowcount > 0
     finally:
         conn.close()
 
 
-def delete_portfolio(portfolio_id: int, db_path: Optional[Path] = None) -> None:
+def delete_portfolio(
+    portfolio_id: int,
+    user_key: str,
+    db_path: Optional[Path] = None,
+) -> bool:
+    """Delete a portfolio ONLY if owned by user_key. Returns True if deleted."""
+    uk = _normalize_user_key(user_key)
     conn = _get_conn(db_path)
     try:
-        conn.execute("DELETE FROM portfolios WHERE id = ?", (int(portfolio_id),))
+        cur = conn.execute(
+            "DELETE FROM portfolios WHERE id = ? AND user_key = ?",
+            (int(portfolio_id), uk),
+        )
         conn.commit()
+        return cur.rowcount > 0
     finally:
         conn.close()
 
@@ -447,15 +522,23 @@ def log_simulation(
     portfolio_id: Optional[int] = None,
     db_path: Optional[Path] = None,
 ) -> int:
+    uk = _normalize_user_key(user_key)
     now = datetime.now(timezone.utc).isoformat()
     conn = _get_conn(db_path)
     try:
+        if portfolio_id is not None:
+            owner_row = conn.execute(
+                "SELECT id FROM portfolios WHERE id = ? AND user_key = ?",
+                (int(portfolio_id), uk),
+            ).fetchone()
+            if not owner_row:
+                raise PermissionError(f"Portfolio #{portfolio_id} does not belong to user '{uk}'.")
         cur = conn.execute(
             """
             INSERT INTO simulation_runs (user_key, portfolio_id, sim_type, name, params_json, summary_json, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (user_key, portfolio_id, sim_type, name, json.dumps(params, default=str), json.dumps(summary, default=str), now),
+            (uk, portfolio_id, sim_type, name, json.dumps(params, default=str), json.dumps(summary, default=str), now),
         )
         conn.commit()
         return int(cur.lastrowid)
@@ -463,13 +546,21 @@ def log_simulation(
         conn.close()
 
 
-def list_simulations(user_key: Optional[str] = None, limit: int = 50, db_path: Optional[Path] = None) -> pd.DataFrame:
+def list_simulations(
+    user_key: str,
+    limit: int = 50,
+    db_path: Optional[Path] = None,
+    *,
+    allow_all: bool = False,
+) -> pd.DataFrame:
+    """List simulation runs scoped strictly to user_key (rejects missing user_key by default)."""
+    uk = _normalize_user_key(user_key, allow_all=allow_all)
     conn = _get_conn(db_path)
     try:
-        if user_key:
+        if uk is not None:
             return pd.read_sql_query(
                 "SELECT * FROM simulation_runs WHERE user_key = ? ORDER BY created_at DESC LIMIT ?",
-                conn, params=(user_key, int(limit)),
+                conn, params=(uk, int(limit)),
             )
         return pd.read_sql_query(
             "SELECT * FROM simulation_runs ORDER BY created_at DESC LIMIT ?",

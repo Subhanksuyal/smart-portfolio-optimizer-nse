@@ -305,27 +305,65 @@ def test_database_crud_and_auth(tmp_path: Path):
     assert database.list_portfolios("other_user", db_path=db_file).empty
     df = database.list_portfolios("student1", db_path=db_file)
     assert len(df) == 1
-    meta, h_df = database.get_portfolio(pid, db_path=db_file)
+    meta, h_df = database.get_portfolio(pid, user_key="student1", db_path=db_file)
     assert meta["name"] == "Core IT" and len(h_df) == 1
 
-    database.update_portfolio_meta(pid, "Updated IT", "notes", 5000.0, 7, db_path=db_file)
-    meta2, _ = database.get_portfolio(pid, db_path=db_file)
+    # Cross-user IDOR attempts must fail / return empty
+    assert database.get_portfolio(pid, user_key="other_user", db_path=db_file)[0] is None
+    assert database.update_portfolio_meta(pid, "Hacked", "x", 0.0, 1, user_key="other_user", db_path=db_file) is False
+    assert database.delete_portfolio(pid, user_key="other_user", db_path=db_file) is False
+    with pytest.raises(PermissionError):
+        database.log_simulation("other_user", "Test", "bad", {}, {}, portfolio_id=pid, db_path=db_file)
+
+    # Missing / blank user_key must be rejected by default
+    with pytest.raises(ValueError):
+        database.list_portfolios("", db_path=db_file)
+    with pytest.raises(ValueError):
+        database.list_simulations(None, db_path=db_file)  # type: ignore[arg-type]
+
+    assert database.update_portfolio_meta(pid, "Updated IT", "notes", 5000.0, 7, user_key="student1", db_path=db_file)
+    meta2, _ = database.get_portfolio(pid, user_key="student1", db_path=db_file)
     assert meta2["name"] == "Updated IT" and meta2["monthly_sip"] == 5000.0
+
+    # Preferences partial update must preserve default_capital / default_sip
+    database.save_preferences("student1", {"default_capital": 999_000.0, "default_sip": 25_000.0}, db_path=db_file)
+    database.save_preferences("student1", {"theme": "light"}, db_path=db_file)
+    p_loaded = database.load_preferences("student1", db_path=db_file)
+    assert p_loaded["theme"] == "light"
+    assert p_loaded["default_capital"] == 999_000.0
+    assert p_loaded["default_sip"] == 25_000.0
 
     # Invalid empty name
     with pytest.raises(ValueError):
         database.save_portfolio("student1", "   ", "Equal Weight", 100000.0, holdings, db_path=db_file)
 
-    database.delete_portfolio(pid, db_path=db_file)
+    assert database.delete_portfolio(pid, user_key="student1", db_path=db_file)
     assert database.list_portfolios("student1", db_path=db_file).empty
 
-    # PDF generation smoke test
+    # Legacy 120,000-iteration PBKDF2 hash compatibility check
+    import sqlite3
+    legacy_salt = "00112233445566778899aabbccddeeff"
+    legacy_hash = database._hash_password("OldPass123", legacy_salt, iterations=120_000)
+    assert not legacy_hash.startswith("pbkdf2_sha256$")
+    conn = sqlite3.connect(str(db_file))
+    conn.execute(
+        "INSERT INTO users (username, full_name, email, password_hash, salt, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        ("legacy_u", "Legacy User", "", legacy_hash, legacy_salt, "2025-01-01T00:00:00+00:00"),
+    )
+    conn.commit()
+    conn.close()
+    assert database.authenticate_user("legacy_u", "OldPass123", db_path=db_file)[0]
+    assert not database.authenticate_user("legacy_u", "WrongPass", db_path=db_file)[0]
+
+    # PDF generation smoke test (including XML special characters & >30 holdings truncation)
+    big_holdings = pd.concat([holdings.assign(Symbol=f"S{i}") for i in range(35)], ignore_index=True)
     pdf = reporting.generate_pdf_report(
-        "Core IT", "Equal Weight", 100000.0, holdings,
+        "Core IT & Fin <Growth>", "Equal Weight", 100000.0, big_holdings,
         {"annual_return": 0.14, "annual_volatility": 0.22, "sharpe_ratio": 0.32, "sortino_ratio": 0.4, "max_drawdown": -0.2, "var_95": -0.02, "cvar_95": -0.03},
         {"effective_n": 1.0, "max_sector_weight": 1.0},
         health_score.compute_portfolio_health_score(0.32, -0.2, {"effective_n": 1.0, "max_sector_weight": 1.0, "max_stock_weight": 1.0, "n_sectors": 1}),
         {"universe": "NIFTY 50", "actual_min_date": "2021-12-07", "actual_max_date": "2026-12-21", "benchmark_symbol": "^NSEI"},
+        assumptions_text="Fees < 0.2% & slippage ~ 5 bps",
     )
     assert pdf[:4] == b"%PDF" and len(pdf) > 1000
 
@@ -356,12 +394,142 @@ def test_statistical_tests_and_indian_tax(synthetic_market):
     mm = statistical_tests.monthly_returns_matrix(rets["AAA"])
     assert not mm.empty and "FY/YTD" in mm.columns
 
-    # Indian capital gains tax checks (Budget 2024+ rules)
+    # Indian capital gains tax checks (Budget 2024+ / Income-tax Act 2025 rules)
     ltcg = wealth.estimate_indian_equity_tax(100_000.0, 325_000.0, holding_years=3.0)
-    # Gain=225k, Exempt=125k, Taxable=100k, Tax=12.5k
     assert abs(ltcg["estimated_tax"] - 12_500.0) < 1e-6
+    ltcg_cess = wealth.estimate_indian_equity_tax(100_000.0, 325_000.0, holding_years=3.0, include_cess=True)
+    assert abs(ltcg_cess["estimated_tax"] - 13_000.0) < 1e-6
     stcg = wealth.estimate_indian_equity_tax(100_000.0, 200_000.0, holding_years=0.8)
-    # Gain=100k, STCG 20% = 20k
     assert abs(stcg["estimated_tax"] - 20_000.0) < 1e-6
     loss = wealth.estimate_indian_equity_tax(100_000.0, 80_000.0, holding_years=2.0)
     assert loss["estimated_tax"] == 0.0
+
+
+def test_sip_negative_returns_fifo_tax_and_bootstrap_downside():
+    # Reject <= -100%
+    with pytest.raises(ValueError):
+        wealth.simulate_sip_wealth(100_000, 10_000, 0.0, 5, -1.0)
+
+    # Negative return scenario
+    neg = wealth.simulate_sip_wealth(100_000, 10_000, 0.0, 3, -0.10, start_date=date(2024, 1, 1))
+    assert neg["future_value"] < neg["total_invested"]
+    assert neg["xirr"] is not None and neg["xirr"] < 0.0
+
+    # Timing difference: start-of-month >= end-of-month for positive return
+    s_end = wealth.simulate_sip_wealth(0, 10_000, 0.0, 5, 0.12, timing="end", start_date=date(2024, 1, 1))
+    s_start = wealth.simulate_sip_wealth(0, 10_000, 0.0, 5, 0.12, timing="start", start_date=date(2024, 1, 1))
+    assert s_start["future_value"] > s_end["future_value"]
+
+    # FIFO SIP taxation: under Indian tax law, held <= 12 months (incl. exact 12M anniversary) = STCG.
+    # For a 24-month end-of-month SIP redeemed on month 24 date, SIP #12 is held exactly 12M (365d) -> 13 STCG / 11 LTCG.
+    sim2y_end = wealth.simulate_sip_wealth(0, 20_000, 0.0, 2, 0.18, timing="end", start_date=date(2024, 1, 1))
+    tax_fifo = wealth.estimate_indian_sip_tax_fifo(sim2y_end["contribution_lots"], include_cess=True)
+    assert tax_fifo["stcg_lots"] == 13
+    assert tax_fifo["ltcg_lots"] == 11
+    assert tax_fifo["stcg_tax"] > 0.0
+    assert abs(tax_fifo["cess"] - 0.04 * tax_fifo["base_tax"]) < 1e-6
+
+    # Start-of-month 24M SIP: SIP #12 is bought 13M before redemption -> 12 STCG / 12 LTCG.
+    sim2y_start = wealth.simulate_sip_wealth(0, 20_000, 0.0, 2, 0.18, timing="start", start_date=date(2024, 1, 1))
+    tax_fifo_start = wealth.estimate_indian_sip_tax_fifo(sim2y_start["contribution_lots"], include_cess=True)
+    assert tax_fifo_start["stcg_lots"] == 12
+    assert tax_fifo_start["ltcg_lots"] == 12
+
+    # STCL offsets LTCG properly
+    offset_tax = wealth.estimate_indian_sip_tax_fifo([
+        {"amount": 100_000, "future_value": 300_000, "holding_days": 500},  # +200k LT
+        {"amount": 100_000, "future_value": 50_000, "holding_days": 100},   # -50k ST
+    ], include_cess=False)
+    # Net LT = 200k - 50k = 150k, exempt 125k -> taxable 25k @ 12.5% = 3,125
+    assert abs(offset_tax["estimated_tax"] - 3_125.0) < 1e-6
+
+    # Historical replay anniversary step-up: starting Dec 2023 must NOT step up in Jan 2024!
+    idx = pd.bdate_range("2023-12-01", periods=60)
+    flat_r = pd.Series(0.0, index=idx)
+    rep = wealth.replay_historical_sip(flat_r, initial_investment=0.0, monthly_sip=1000.0, annual_step_up=0.50)
+    assert rep["total_invested"] == 2000.0  # Jan & Feb 2024 stay at 1000 each
+
+    # Bootstrap downside metrics on negative return series
+    neg_daily = pd.Series(-0.002, index=pd.bdate_range("2022-01-03", periods=100))
+    bs_neg = wealth.simulate_block_bootstrap(neg_daily, 100_000, 0.0, 0.0, 3, n_simulations=100, seed=7)
+    assert bs_neg["prob_loss"] == 1.0
+    assert bs_neg["severe_p5_fv"] <= bs_neg["pessimistic_fv"] <= bs_neg["median_fv"]
+
+
+def test_audit_math_bias_rebalancing_stress_and_backtest(synthetic_market):
+    prices, rets, bench_rets, bench_df, sectors = synthetic_market
+    mu = return_estimation.estimate_expected_returns(rets)
+    cov = risk_analysis.compute_covariance_matrix(rets, method="Sample")
+    assert np.all(np.linalg.eigvalsh(cov.values) >= 1e-10 - 1e-12)
+
+    # Fresh portfolio turnover is 1.0 (consistent with backtesting.py) & residual_cash exposed
+    res_fresh = optimizer.optimize_portfolio(
+        "Equal Weight", rets, mu, cov, sector_map=sectors,
+        latest_prices={s: 333.0 for s in rets.columns}, capital=10_000.0,
+    )
+    assert res_fresh.turnover == 1.0
+    assert res_fresh.residual_cash >= 0.0
+    assert abs((res_fresh.total_allocated_actual + res_fresh.residual_cash) - 10_000.0) < 1e-6
+
+    # Exited asset in previous_weights must count toward turnover
+    prev_with_exit = {"OLD_EXIT": 0.5, "AAA": 0.5}
+    cons_exit = optimizer.OptimizationConstraints(max_stock_weight=0.5, max_sector_weight=1.0, previous_weights=prev_with_exit)
+    res_exit = optimizer.optimize_portfolio("Equal Weight", rets, mu, cov, sector_map=sectors, constraints=cons_exit)
+    assert res_exit.turnover >= 0.5 - 1e-6
+
+    # GBM variance drag: base FV strictly below arithmetic exp(mu*t) when vol > 0
+    sc = optimizer.compute_portfolio_scenarios(100_000.0, 0.14, 0.25, 5.0)
+    assert sc["future_value_base"] < 100_000.0 * np.exp(0.14 * 5.0)
+
+    # Threshold rebalancing executed turnover strictly equals traded legs / (2 * value)
+    target = {"AAA": 0.25, "BBB": 0.25, "CCC": 0.25, "DDD": 0.25}
+    cur_vals = {"AAA": 31_000.0, "BBB": 24_000.0, "CCC": 23_000.0, "DDD": 22_000.0}
+    rb = rebalancing.simulate_rebalancing(target, cur_vals, {s: 100.0 for s in target}, sectors, returns_df=rets, cost_bps=20.0, mode="Threshold-Based", drift_threshold_pct=0.04)
+    assert abs(rb["executed_turnover"] - (0.5 * rb["total_traded_value"] / rb["total_value"])) < 1e-9
+    assert rb["executed_turnover"] < rb["target_one_way_turnover"]
+
+    # Negative-beta hedge must gain during a -20% market crash!
+    hedge_rets = rets.copy()
+    hedge_rets["GOLD_HEDGE"] = -0.5 * bench_rets.reindex(rets.index).fillna(0.0)
+    h_sectors = dict(sectors, GOLD_HEDGE="Gold & Precious Metals")
+    st_h = stress_testing.apply_stress_scenario({"GOLD_HEDGE": 1.0}, 100_000.0, h_sectors, hedge_rets, bench_rets, market_shock=-0.20)
+    assert st_h["estimated_pnl"] > 0.0
+
+    # Pre-IPO missing holding in historical crisis must be flagged & excluded
+    rets_ipo = rets.copy()
+    rets_ipo["NEW_IPO"] = np.nan
+    rets_ipo.iloc[-50:, rets_ipo.columns.get_loc("NEW_IPO")] = 0.001
+    cr = stress_testing.replay_historical_crisis(
+        {"AAA": 0.5, "NEW_IPO": 0.5}, 100_000.0, rets_ipo, bench_rets,
+        rets_ipo.index[10], rets_ipo.index[60],
+    )
+    assert "NEW_IPO" in cr["missing_symbols"]
+
+    # Market regime rule-based: corrupting future vol must NOT change earlier Vol_Threshold
+    b1 = bench_df.copy()
+    b2 = bench_df.copy()
+    b2.loc[b2.index[-100:], "Adj Close"] = b2.loc[b2.index[-100:], "Adj Close"] * np.where(np.arange(100) % 2 == 0, 1.25, 0.75)
+    r1 = market_regime.detect_regimes_rule_based(b1)
+    r2 = market_regime.detect_regimes_rule_based(b2)
+    assert list(r1["Regime_Rule"].iloc[:150]) == list(r2["Regime_Rule"].iloc[:150])
+
+    # Walk-forward dynamic causal selection: future corruption must not alter first rebalance
+    bt1 = backtesting.run_walk_forward_backtest(
+        rets, bench_rets, sectors, strategies=["Maximum Sharpe Ratio"],
+        train_window_days=120, rebalance_freq="Quarterly", top_n_select=4, max_stock_weight=0.40, max_sector_weight=0.80,
+    )
+    rets_bad = rets.copy()
+    rets_bad.iloc[-100:] = -0.05
+    bt2 = backtesting.run_walk_forward_backtest(
+        rets_bad, bench_rets, sectors, strategies=["Maximum Sharpe Ratio"],
+        train_window_days=120, rebalance_freq="Quarterly", top_n_select=4, max_stock_weight=0.40, max_sector_weight=0.80,
+    )
+    assert bt1["weight_history"]["Maximum Sharpe Ratio"][0] == bt2["weight_history"]["Maximum Sharpe Ratio"][0]
+
+    # Backtest must reject infeasible constraints explicitly
+    with pytest.raises(ValueError, match="Infeasible"):
+        backtesting.run_walk_forward_backtest(
+            rets, bench_rets, sectors, strategies=["Equal Weight"],
+            train_window_days=120, max_stock_weight=0.10, max_sector_weight=1.0,
+        )
+

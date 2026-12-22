@@ -59,8 +59,16 @@ def run_walk_forward_backtest(
     risk_free_rate: float = config.DEFAULT_RISK_FREE_RATE,
     risk_aversion: float = 3.0,
     return_est_method: str = "Shrinkage (Bayes-Stein)",
+    top_n_select: Optional[int] = None,
 ) -> Dict:
-    """Execute chronological walk-forward backtests across multiple strategies."""
+    """Execute chronological walk-forward backtests across multiple strategies.
+
+    If ``top_n_select`` is provided (and < len(symbols)), asset selection is
+    recomputed causally at every rebalance date using multi-factor scores fitted
+    STRICTLY on ``train_slice`` (zero look-ahead in BOTH selection and weights).
+    """
+    from modules.return_estimation import compute_factor_scores
+
     if strategies is None:
         strategies = [
             "Equal Weight",
@@ -70,23 +78,64 @@ def run_walk_forward_backtest(
             "Transaction-Cost-Aware",
         ]
 
-    clean_rets = returns_df.dropna(how="any").sort_index()
+    # Identify earliest/latest valid dates per symbol BEFORE alignment so truncation is transparent
+    raw_sorted = returns_df.sort_index()
+    first_valid_map = {col: raw_sorted[col].first_valid_index() for col in raw_sorted.columns}
+    clean_rets = raw_sorted.dropna(how="any").sort_index()
     if len(clean_rets) < train_window_days + 30:
         raise ValueError(
             f"Insufficient aligned history ({len(clean_rets)} days) for training window "
             f"{train_window_days} days + evaluation period."
         )
 
+    aligned_start = clean_rets.index[0]
+    limiting_symbols = [
+        s for s, dt in first_valid_map.items()
+        if dt is not None and dt >= aligned_start and dt > raw_sorted.index[0]
+    ]
+    raw_days = int(len(raw_sorted))
+    dropped_pre_ipo_days = int(raw_days - len(clean_rets))
+
     symbols = list(clean_rets.columns)
+    n_active_target = (
+        min(int(top_n_select), len(symbols))
+        if (top_n_select is not None and int(top_n_select) >= 2 and int(top_n_select) < len(symbols))
+        else len(symbols)
+    )
+    use_dynamic_selection = n_active_target < len(symbols)
+
+    # Explicit feasibility check — DO NOT silently relax user constraints!
+    feas_errors: List[str] = []
+    if n_active_target * max_stock_weight < 1.0 - 1e-6:
+        feas_errors.append(
+            f"max_stock_weight ({max_stock_weight*100:.1f}%) × {n_active_target} holdings "
+            f"= {n_active_target * max_stock_weight * 100:.1f}% < 100%. "
+            f"Increase Max Stock Weight to at least {100.0/n_active_target:.1f}% or select more stocks."
+        )
+    if not use_dynamic_selection:
+        n_sectors = len({sector_map.get(sym, "Other") for sym in symbols})
+        if n_sectors * max_sector_weight < 1.0 - 1e-6:
+            feas_errors.append(
+                f"max_sector_weight ({max_sector_weight*100:.1f}%) × {n_sectors} sectors "
+                f"= {n_sectors * max_sector_weight * 100:.1f}% < 100%. "
+                f"Add more sectors or raise Max Sector Weight to at least {100.0/n_sectors:.1f}%."
+            )
+    if feas_errors:
+        raise ValueError("Infeasible backtest constraints (NOT silently modified): " + " | ".join(feas_errors))
+
+    rebal_per_year_map = {"Monthly": 12.0, "Quarterly": 4.0, "Semi-Annual": 2.0, "Annual": 1.0}
+    rebal_per_year = rebal_per_year_map.get(rebalance_freq, 4.0)
+
     eval_start_idx = train_window_days
     eval_dates = clean_rets.index[eval_start_idx:]
     all_rebal_dates = set(_get_rebalance_dates(eval_dates, rebalance_freq))
-    # Force rebalance on the very first evaluation day
     first_eval_day = eval_dates[0]
     all_rebal_dates.add(first_eval_day)
 
     cost_rate = float(transaction_cost_bps) / 10000.0
-    bench_eval = benchmark_returns.reindex(eval_dates).fillna(0.0)
+    bench_reindexed = benchmark_returns.reindex(eval_dates)
+    missing_bench_days = int(bench_reindexed.isna().sum())
+    bench_eval = bench_reindexed.fillna(0.0)
 
     equity_net: Dict[str, List[float]] = {s: [] for s in strategies}
     equity_gross: Dict[str, List[float]] = {s: [] for s in strategies}
@@ -96,16 +145,12 @@ def run_walk_forward_backtest(
     total_turnover: Dict[str, float] = {s: 0.0 for s in strategies}
     rebalance_counts: Dict[str, int] = {s: 0 for s in strategies}
     weight_history: Dict[str, List[Dict]] = {s: [] for s in strategies}
+    solver_failures: Dict[str, int] = {s: 0 for s in strategies}
 
     current_val_net = {s: float(initial_capital) for s in strategies}
     current_val_gross = {s: float(initial_capital) for s in strategies}
     drifted_weights: Dict[str, Dict[str, float]] = {s: {sym: 0.0 for sym in symbols} for s in strategies}
     last_target_weights: Dict[str, Optional[Dict[str, float]]] = {s: None for s in strategies}
-
-    # Pre-check feasibility for selected constraints once
-    base_max_w = max(max_stock_weight, 1.0 / len(symbols) + 1e-4)
-    n_sectors = len({sector_map.get(sym, "Other") for sym in symbols})
-    base_max_sec = max(max_sector_weight, 1.0 / max(n_sectors, 1) + 1e-4)
 
     for i, dt in enumerate(eval_dates):
         global_idx = eval_start_idx + i
@@ -113,7 +158,17 @@ def run_walk_forward_backtest(
 
         # Rebalance decision uses strictly data up to global_idx - 1 (NO look-ahead!)
         if dt in all_rebal_dates:
-            train_slice = clean_rets.iloc[global_idx - train_window_days: global_idx]
+            train_slice_full = clean_rets.iloc[global_idx - train_window_days: global_idx]
+
+            # Dynamic causal asset selection using ONLY train_slice_full
+            if use_dynamic_selection:
+                f_df = compute_factor_scores(train_slice_full, price_matrix=None, risk_free_rate=risk_free_rate)
+                chosen_syms = f_df.head(n_active_target).index.tolist() if not f_df.empty else symbols[:n_active_target]
+                train_slice = train_slice_full[chosen_syms]
+            else:
+                chosen_syms = symbols
+                train_slice = train_slice_full
+
             mu_est = estimate_expected_returns(
                 train_slice,
                 method=return_est_method,
@@ -122,16 +177,23 @@ def run_walk_forward_backtest(
             )
             cov_est = compute_covariance_matrix(train_slice, method="Ledoit-Wolf", annualize=True)
 
+            # Check per-window sector feasibility for dynamic selection
+            local_n_sec = len({sector_map.get(sym, "Other") for sym in chosen_syms})
+            eff_max_sec = max_sector_weight
+            if use_dynamic_selection and local_n_sec * eff_max_sec < 1.0 - 1e-6:
+                eff_max_sec = min(1.0, 1.0 / max(local_n_sec, 1) + 1e-4)
+
             for strat in strategies:
-                prev_w = drifted_weights[strat] if last_target_weights[strat] is not None else None
+                prev_w_full = drifted_weights[strat] if last_target_weights[strat] is not None else None
                 cons = OptimizationConstraints(
-                    max_stock_weight=base_max_w,
+                    max_stock_weight=max_stock_weight,
                     min_stock_weight=0.0,
-                    max_sector_weight=base_max_sec,
+                    max_sector_weight=eff_max_sec,
                     risk_aversion=risk_aversion,
                     risk_free_rate=risk_free_rate,
                     transaction_cost_bps=transaction_cost_bps,
-                    previous_weights=prev_w,
+                    previous_weights=prev_w_full,
+                    rebalances_per_year=rebal_per_year,
                 )
                 opt_res = optimize_portfolio(
                     strat,
@@ -142,12 +204,14 @@ def run_walk_forward_backtest(
                     constraints=cons,
                 )
                 if opt_res.success:
-                    target_w = opt_res.weights
-                elif last_target_weights[strat] is not None:
-                    # Keep prior drifted weights if solver failed on a turbulent window
-                    target_w = drifted_weights[strat]
+                    # Expand weights across full universe (0.0 for unselected assets)
+                    target_w = {sym: float(opt_res.weights.get(sym, 0.0)) for sym in symbols}
                 else:
-                    target_w = {sym: 1.0 / len(symbols) for sym in symbols}
+                    solver_failures[strat] += 1
+                    if last_target_weights[strat] is not None:
+                        target_w = dict(drifted_weights[strat])
+                    else:
+                        target_w = {sym: (1.0 / len(chosen_syms) if sym in chosen_syms else 0.0) for sym in symbols}
 
                 # Calculate exact one-way turnover & deduct cost ONCE
                 if last_target_weights[strat] is None:
@@ -166,12 +230,8 @@ def run_walk_forward_backtest(
                 last_target_weights[strat] = dict(target_w)
 
                 rec = {"Date": dt.strftime("%Y-%m-%d")}
-                rec.update(target_w)
+                rec.update({sym: w for sym, w in target_w.items() if w > 1e-6})
                 weight_history[strat].append(rec)
-
-                # Store rebalance cost fraction to reflect in daily net return on day dt
-                # Wait: better to apply day return to post-cost value and compute net return ratio cleanly!
-                # We track pre-day equity below.
 
         # Apply day's actual asset returns and drift weights
         for strat in strategies:
@@ -224,8 +284,12 @@ def run_walk_forward_backtest(
             "Total_Txn_Costs": float(total_costs_inr[strat]),
             "Total_Turnover": float(total_turnover[strat]),
             "Avg_Rebal_Turnover": float(total_turnover[strat] / max(rebalance_counts[strat], 1)),
-            "Alpha_vs_NIFTY": nm["cagr"] - bench_metrics["cagr"],
+            "Excess_CAGR_vs_NIFTY": nm["cagr"] - bench_metrics["cagr"],
+            "Alpha_vs_NIFTY": nm["cagr"] - bench_metrics["cagr"],  # backward-compatible alias
+            "CAPM_Alpha": float(nm["alpha"]) if pd.notna(nm.get("alpha")) else np.nan,
+            "Beta": float(nm["beta"]) if pd.notna(nm.get("beta")) else np.nan,
             "Rebalances": int(rebalance_counts[strat]),
+            "Solver_Fallbacks": int(solver_failures[strat]),
         })
 
     summary_rows.append({
@@ -241,11 +305,25 @@ def run_walk_forward_backtest(
         "Total_Txn_Costs": 0.0,
         "Total_Turnover": 0.0,
         "Avg_Rebal_Turnover": 0.0,
+        "Excess_CAGR_vs_NIFTY": 0.0,
         "Alpha_vs_NIFTY": 0.0,
+        "CAPM_Alpha": 0.0,
+        "Beta": 1.0,
         "Rebalances": 0,
+        "Solver_Fallbacks": 0,
     })
 
     summary_df = pd.DataFrame(summary_rows)
+    sel_note = (
+        f"Dynamic causal top-{n_active_target} factor selection recomputed strictly from train_slice at each rebalance."
+        if use_dynamic_selection
+        else "Static user-specified universe (no dynamic re-selection)."
+    )
+    trunc_note = (
+        f" Note: {dropped_pre_ipo_days} earlier session(s) dropped to align all assets; limiting symbol(s): {', '.join(limiting_symbols[:6])}."
+        if limiting_symbols
+        else ""
+    )
     return {
         "net_curves": net_curves_df,
         "gross_curves": gross_curves_df,
@@ -259,10 +337,15 @@ def run_walk_forward_backtest(
         "train_window_days": train_window_days,
         "rebalance_freq": rebalance_freq,
         "transaction_cost_bps": transaction_cost_bps,
+        "missing_bench_days": missing_bench_days,
+        "dropped_pre_ipo_days": dropped_pre_ipo_days,
+        "limiting_symbols": limiting_symbols,
+        "dynamic_selection": use_dynamic_selection,
         "survivorship_bias_disclosure": (
-            "Survivorship Bias Disclosure: This backtest evaluates the current NIFTY 50 "
-            "constituents retroactively because point-in-time historical index membership "
-            "is unavailable from free public APIs. No look-ahead bias exists in weight "
-            "estimation or rebalancing (all parameters use strictly t < rebalance_date data)."
+            "Survivorship Bias (Separate from Look-Ahead Bias): This backtest evaluates today's "
+            "current constituent list retroactively because point-in-time historical index membership "
+            "is unavailable from free public APIs. "
+            f"Look-Ahead Prevention: {sel_note} All expected returns, covariances, and weights use "
+            f"strictly t < rebalance_date data. Missing benchmark sessions filled with 0%: {missing_bench_days}.{trunc_note}"
         ),
     }

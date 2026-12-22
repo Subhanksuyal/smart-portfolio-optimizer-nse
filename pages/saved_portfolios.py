@@ -88,7 +88,7 @@ def render(bundle: Dict) -> None:
             id_map = {int(r["id"]): f"#{r['id']} — {r['name']} ({r['strategy']})" for r in saved_df.to_dict(orient="records")}
             sel_id = st.selectbox("Select Portfolio to Manage", list(id_map.keys()), format_func=lambda k: id_map[k], key="sp_sel_id")
 
-            p_meta, p_hold = get_portfolio(sel_id)
+            p_meta, p_hold = get_portfolio(sel_id, user_key=user_key)
             if p_meta:
                 st.subheader(f"Holdings: {p_meta['name']}")
                 if not p_hold.empty:
@@ -107,9 +107,12 @@ def render(bundle: Dict) -> None:
                     new_yrs = ec3.number_input("Horizon (Years)", 1, 35, int(p_meta["horizon_years"] or 5), key="sp_edit_yrs")
                     new_desc = st.text_input("Description", value=p_meta.get("description") or "", key="sp_edit_desc")
                     if st.button("Update Portfolio", key="sp_update_btn"):
-                        update_portfolio_meta(sel_id, new_name, new_desc, new_sip, new_yrs)
-                        st.success("Portfolio updated!")
-                        st.rerun()
+                        updated = update_portfolio_meta(sel_id, new_name, new_desc, new_sip, new_yrs, user_key=user_key)
+                        if updated:
+                            st.success("Portfolio updated!")
+                            st.rerun()
+                        else:
+                            st.error("Portfolio not found or access denied.")
 
                 act1, act2 = st.columns(2)
                 with act1:
@@ -118,9 +121,12 @@ def render(bundle: Dict) -> None:
                         st.download_button("Export Holdings CSV", data=csv_bytes, file_name=f"portfolio_{sel_id}_holdings.csv", mime="text/csv", width="stretch")
                 with act2:
                     if st.button("Delete Portfolio", type="secondary", width="stretch", key="sp_del_btn"):
-                        delete_portfolio(sel_id)
-                        st.warning(f"Deleted portfolio #{sel_id}.")
-                        st.rerun()
+                        deleted = delete_portfolio(sel_id, user_key=user_key)
+                        if deleted:
+                            st.warning(f"Deleted portfolio #{sel_id}.")
+                            st.rerun()
+                        else:
+                            st.error("Portfolio not found or access denied.")
 
     with tab_cmp:
         if len(saved_df) < 2:

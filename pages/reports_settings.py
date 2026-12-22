@@ -109,6 +109,7 @@ def render(bundle: Dict) -> None:
                 value=f"Risk-free rate: {st.session_state['risk_free_rate']*100:.2f}%. Covariance estimator: Ledoit-Wolf shrinkage. Optimiser: SciPy SLSQP.",
                 key="rep_notes",
             )
+            archive_pdf = st.checkbox("Also save a local copy to reports/ folder", value=False, key="rep_archive_pdf")
             if st.button("Generate PDF Report", type="primary", key="rep_gen_pdf"):
                 with st.spinner("Building PDF report with ReportLab..."):
                     pdf_bytes = generate_pdf_report(
@@ -124,10 +125,12 @@ def render(bundle: Dict) -> None:
                         backtest_summary_df=st.session_state.get("last_backtest", {}).get("summary") if st.session_state.get("last_backtest") else None,
                     )
                     st.session_state["last_pdf_bytes"] = pdf_bytes
-                    # Save copy under reports/ as well
-                    out_path = config.REPORTS_DIR / f"report_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.pdf"
-                    out_path.write_bytes(pdf_bytes)
-                    st.success(f"PDF generated and archived to `{out_path.name}`!")
+                    if archive_pdf:
+                        out_path = config.REPORTS_DIR / f"report_{st.session_state['user_key']}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.pdf"
+                        out_path.write_bytes(pdf_bytes)
+                        st.success(f"PDF generated and archived to `{out_path.name}`!")
+                    else:
+                        st.success("PDF generated and ready to download below.")
 
             if st.session_state.get("last_pdf_bytes"):
                 st.download_button(
@@ -157,10 +160,13 @@ def render(bundle: Dict) -> None:
             st.session_state["brokerage_bps"] = new_brok
             st.session_state["statutory_cost_bps"] = new_stat
             st.session_state["slippage_bps"] = new_slip
+            bc = st.session_state.get("builder_config", {})
             save_preferences(st.session_state["user_key"], {
                 "theme": new_theme,
                 "risk_free_rate": new_rf,
                 "inflation_rate": new_infl,
+                "default_capital": float(bc.get("initial_capital", 500000.0)),
+                "default_sip": float(bc.get("monthly_sip", 15000.0)),
                 "brokerage_bps": new_brok,
                 "statutory_cost_bps": new_stat,
                 "slippage_bps": new_slip,

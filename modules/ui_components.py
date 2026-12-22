@@ -688,7 +688,7 @@ def get_or_build_default_portfolio(bundle: Dict):
         latest_prices=bundle["latest_prices"],
         capital=st.session_state["builder_config"]["initial_capital"],
         constraints=cons,
-        price_matrix=bundle["price_matrix"][kept],
+        price_matrix=bundle["price_matrix"].reindex(aligned.index)[kept],
     )
     if res.success:
         st.session_state["active_portfolio"] = {
