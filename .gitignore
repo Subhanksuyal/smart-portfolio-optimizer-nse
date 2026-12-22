@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.env
+.venv/
+venv/
+.pytest_cache/
+.streamlit/secrets.toml
+database/*.db
+database/*.db-journal
+database/*.db-wal
+database/*.db-shm
+reports/*.pdf
+reports/*.csv
+.DS_Store

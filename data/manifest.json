@@ -1,0 +1,42 @@
+{
+  "universe": "NIFTY 50 + Multi-Asset Extended",
+  "core_index": "NIFTY 50",
+  "core_constituents": 50,
+  "asset_class_counts": {
+    "NIFTY 50 Equity": 50,
+    "Extended Equity": 41,
+    "Index / Global ETF": 6,
+    "Gold & Silver": 3,
+    "Bond / Debt ETF": 2
+  },
+  "constituent_source": {
+    "source_type": "official_live",
+    "source_url": "https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv",
+    "effective_date": "2026-12-21",
+    "count": "50"
+  },
+  "price_data_source": "Yahoo Finance (yfinance)",
+  "benchmark_symbol": "^NSEI",
+  "benchmark_type": "Price Return Index (^NSEI) \u2014 TRI not directly available on Yahoo Finance",
+  "benchmark_note": "Yahoo Finance provides the NIFTY 50 Price Return Index (^NSEI), not the NIFTY 50 Total Return Index (TRI). Price Return excludes reinvested dividends, whereas adjusted stock close prices include dividend adjustments. Comparisons against ^NSEI should account for this ~1.2%-1.5% annual dividend-yield gap.",
+  "currency": "INR",
+  "frequency": "1d",
+  "history_years": 5,
+  "requested_start_date": "2021-12-07",
+  "requested_end_date": "2026-12-22",
+  "actual_min_date": "2021-12-07",
+  "actual_max_date": "2026-12-21",
+  "benchmark_min_date": "2021-12-07",
+  "benchmark_max_date": "2026-12-21",
+  "total_constituents": 104,
+  "downloaded_stocks": 102,
+  "failed_symbols": [
+    "SETFGOLD",
+    "LTIM"
+  ],
+  "total_stock_rows": 126196,
+  "total_benchmark_rows": 1245,
+  "last_updated_utc": "2026-12-21T14:47:21.185834+00:00",
+  "effective_date": "2026-12-21",
+  "survivorship_bias_note": "Backtests use the current index constituent list as of the effective date. Historical point-in-time index additions/deletions are not available from free sources, so survivorship bias may modestly overstate historical index-level returns."
+}

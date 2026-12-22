@@ -1,0 +1,105 @@
+symbol,company_name,sector,series,isin,yf_ticker,universe,effective_date,constituent_source,asset_class,has_data,row_count,first_date,last_date
+ADANIENT,Adani Enterprises Ltd.,Metals & Mining,EQ,INE423A01024,ADANIENT.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+ADANIPORTS,Adani Ports and Special Economic Zone Ltd.,Services,EQ,INE742F01042,ADANIPORTS.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+APOLLOHOSP,Apollo Hospitals Enterprise Ltd.,Healthcare,EQ,INE437A01024,APOLLOHOSP.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+ASIANPAINT,Asian Paints Ltd.,Consumer Durables,EQ,INE021A01026,ASIANPAINT.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+AXISBANK,Axis Bank Ltd.,Financial Services,EQ,INE238A01034,AXISBANK.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+BSE,BSE Ltd.,Financial Services,EQ,INE118H01025,BSE.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+BAJAJ-AUTO,Bajaj Auto Ltd.,Automobile and Auto Components,EQ,INE917I01010,BAJAJ-AUTO.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+BAJFINANCE,Bajaj Finance Ltd.,Financial Services,EQ,INE296A01032,BAJFINANCE.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+BAJAJFINSV,Bajaj Finserv Ltd.,Financial Services,EQ,INE918I01026,BAJAJFINSV.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+BEL,Bharat Electronics Ltd.,Capital Goods,EQ,INE263A01024,BEL.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+BHARTIARTL,Bharti Airtel Ltd.,Telecommunication,EQ,INE397D01024,BHARTIARTL.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+CIPLA,Cipla Ltd.,Healthcare,EQ,INE059A01026,CIPLA.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+COALINDIA,Coal India Ltd.,Oil Gas & Consumable Fuels,EQ,INE522F01014,COALINDIA.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+DRREDDY,Dr. Reddy's Laboratories Ltd.,Healthcare,EQ,INE089A01031,DRREDDY.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+EICHERMOT,Eicher Motors Ltd.,Automobile and Auto Components,EQ,INE066A01021,EICHERMOT.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+ETERNAL,Eternal Ltd.,Consumer Services,EQ,INE758T01015,ETERNAL.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+GRASIM,Grasim Industries Ltd.,Construction Materials,EQ,INE047A01021,GRASIM.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+HCLTECH,HCL Technologies Ltd.,Information Technology,EQ,INE860A01027,HCLTECH.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+HDFCBANK,HDFC Bank Ltd.,Financial Services,EQ,INE040A01034,HDFCBANK.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+HDFCLIFE,HDFC Life Insurance Company Ltd.,Financial Services,EQ,INE795G01014,HDFCLIFE.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+HINDALCO,Hindalco Industries Ltd.,Metals & Mining,EQ,INE038A01020,HINDALCO.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+HINDUNILVR,Hindustan Unilever Ltd.,Fast Moving Consumer Goods,EQ,INE030A01027,HINDUNILVR.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+ICICIBANK,ICICI Bank Ltd.,Financial Services,EQ,INE090A01021,ICICIBANK.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+ITC,ITC Ltd.,Fast Moving Consumer Goods,EQ,INE154A01025,ITC.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+INFY,Infosys Ltd.,Information Technology,EQ,INE009A01021,INFY.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+INDIGO,InterGlobe Aviation Ltd.,Services,EQ,INE646L01027,INDIGO.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+JSWSTEEL,JSW Steel Ltd.,Metals & Mining,EQ,INE019A01038,JSWSTEEL.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+JIOFIN,Jio Financial Services Ltd.,Financial Services,EQ,INE758E01017,JIOFIN.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,823.0,2023-08-21,2026-12-21
+KOTAKBANK,Kotak Mahindra Bank Ltd.,Financial Services,EQ,INE237A01036,KOTAKBANK.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+LT,Larsen & Toubro Ltd.,Construction,EQ,INE018A01030,LT.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+M&M,Mahindra & Mahindra Ltd.,Automobile and Auto Components,EQ,INE101A01026,M&M.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+MARUTI,Maruti Suzuki India Ltd.,Automobile and Auto Components,EQ,INE585B01010,MARUTI.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+MAXHEALTH,Max Healthcare Institute Ltd.,Healthcare,EQ,INE027H01010,MAXHEALTH.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+NTPC,NTPC Ltd.,Power,EQ,INE733E01010,NTPC.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+NESTLEIND,Nestle India Ltd.,Fast Moving Consumer Goods,EQ,INE239A01024,NESTLEIND.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+ONGC,Oil & Natural Gas Corporation Ltd.,Oil Gas & Consumable Fuels,EQ,INE213A01029,ONGC.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+POWERGRID,Power Grid Corporation of India Ltd.,Power,EQ,INE752E01010,POWERGRID.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+RELIANCE,Reliance Industries Ltd.,Oil Gas & Consumable Fuels,EQ,INE002A01018,RELIANCE.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+SBILIFE,SBI Life Insurance Company Ltd.,Financial Services,EQ,INE123W01016,SBILIFE.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+SHRIRAMFIN,Shriram Finance Ltd.,Financial Services,EQ,INE721A01047,SHRIRAMFIN.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+SBIN,State Bank of India,Financial Services,EQ,INE062A01020,SBIN.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+SUNPHARMA,Sun Pharmaceutical Industries Ltd.,Healthcare,EQ,INE044A01036,SUNPHARMA.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+TCS,Tata Consultancy Services Ltd.,Information Technology,EQ,INE467B01029,TCS.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+TATACONSUM,Tata Consumer Products Ltd.,Fast Moving Consumer Goods,EQ,INE192A01025,TATACONSUM.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+TMPV,Tata Motors Passenger Vehicles Ltd.,Automobile and Auto Components,EQ,INE155A01022,TMPV.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+TATASTEEL,Tata Steel Ltd.,Metals & Mining,EQ,INE081A01020,TATASTEEL.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+TECHM,Tech Mahindra Ltd.,Information Technology,EQ,INE669C01036,TECHM.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+TITAN,Titan Company Ltd.,Consumer Durables,EQ,INE280A01028,TITAN.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+TRENT,Trent Ltd.,Consumer Services,EQ,INE849A01020,TRENT.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+ULTRACEMCO,UltraTech Cement Ltd.,Construction Materials,EQ,INE481G01011,ULTRACEMCO.NS,NIFTY 50,2026-12-21,https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv,NIFTY 50 Equity,True,1246.0,2021-12-07,2026-12-21
+GOLDBEES,Nippon India ETF Gold BeES,Gold & Precious Metals,EQ,,GOLDBEES.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Gold & Silver,True,1244.0,2021-12-07,2026-12-21
+HDFCGOLD,HDFC Gold Exchange Traded Fund,Gold & Precious Metals,EQ,,HDFCGOLD.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Gold & Silver,True,855.0,2023-06-08,2026-12-21
+SETFGOLD,SBI Gold ETF,Gold & Precious Metals,EQ,,SETFGOLD.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Gold & Silver,False,,,
+SILVERBEES,Nippon India Silver ETF,Gold & Precious Metals,EQ,,SILVERBEES.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Gold & Silver,True,1202.0,2022-02-04,2026-12-21
+GILT5YBEES,Nippon India ETF Nifty 5 yr Benchmark G-Sec,Debt & Government Bonds,EQ,,GILT5YBEES.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Bond / Debt ETF,True,1242.0,2021-12-07,2026-12-21
+LIQUIDBEES,Nippon India ETF Nifty 1D Rate Liquid BeES,Debt & Government Bonds,EQ,,LIQUIDBEES.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Bond / Debt ETF,True,1244.0,2021-12-07,2026-12-21
+NIFTYBEES,Nippon India ETF Nifty 50 BeES,Index & Global ETFs,EQ,,NIFTYBEES.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Index / Global ETF,True,1244.0,2021-12-07,2026-12-21
+JUNIORBEES,Nippon India ETF Nifty Next 50 Junior BeES,Index & Global ETFs,EQ,,JUNIORBEES.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Index / Global ETF,True,1244.0,2021-12-07,2026-12-21
+BANKBEES,Nippon India ETF Bank BeES,Index & Global ETFs,EQ,,BANKBEES.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Index / Global ETF,True,1244.0,2021-12-07,2026-12-21
+ITBEES,Nippon India ETF Nifty IT,Index & Global ETFs,EQ,,ITBEES.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Index / Global ETF,True,1244.0,2021-12-07,2026-12-21
+PHARMABEES,Nippon India ETF Nifty Pharma,Index & Global ETFs,EQ,,PHARMABEES.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Index / Global ETF,True,1226.0,2021-12-07,2026-12-21
+MON100,Motilal Oswal Nasdaq 100 ETF,Index & Global ETFs,EQ,,MON100.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Index / Global ETF,True,1245.0,2021-12-07,2026-12-21
+WIPRO,Wipro Ltd.,Information Technology,EQ,,WIPRO.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+LTIM,LTIMindtree Ltd.,Information Technology,EQ,,LTIM.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,False,,,
+TATAELXSI,Tata Elxsi Ltd.,Information Technology,EQ,,TATAELXSI.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+BRITANNIA,Britannia Industries Ltd.,Fast Moving Consumer Goods,EQ,,BRITANNIA.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+DABUR,Dabur India Ltd.,Fast Moving Consumer Goods,EQ,,DABUR.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+GODREJCP,Godrej Consumer Products Ltd.,Fast Moving Consumer Goods,EQ,,GODREJCP.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+MARICO,Marico Ltd.,Fast Moving Consumer Goods,EQ,,MARICO.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+VBL,Varun Beverages Ltd.,Fast Moving Consumer Goods,EQ,,VBL.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+DMART,Avenue Supermarts Ltd.,Consumer Services,EQ,,DMART.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+IRCTC,Indian Railway Catering & Tourism Corp. Ltd.,Consumer Services,EQ,,IRCTC.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+INDHOTEL,The Indian Hotels Company Ltd.,Consumer Services,EQ,,INDHOTEL.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+HAL,Hindustan Aeronautics Ltd.,Capital Goods,EQ,,HAL.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+SIEMENS,Siemens Ltd.,Capital Goods,EQ,,SIEMENS.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1245.0,2021-12-07,2026-12-21
+ABB,ABB India Ltd.,Capital Goods,EQ,,ABB.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+POLYCAB,Polycab India Ltd.,Capital Goods,EQ,,POLYCAB.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+MAZDOCK,Mazagon Dock Shipbuilders Ltd.,Capital Goods,EQ,,MAZDOCK.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+HAVELLS,Havells India Ltd.,Consumer Durables,EQ,,HAVELLS.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+DIXON,Dixon Technologies (India) Ltd.,Consumer Durables,EQ,,DIXON.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+PIDILITIND,Pidilite Industries Ltd.,Chemicals,EQ,,PIDILITIND.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+TATAPOWER,Tata Power Company Ltd.,Power,EQ,,TATAPOWER.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+TVSMOTOR,TVS Motor Company Ltd.,Automobile and Auto Components,EQ,,TVSMOTOR.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+HEROMOTOCO,Hero MotoCorp Ltd.,Automobile and Auto Components,EQ,,HEROMOTOCO.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+MOTHERSON,Samvardhana Motherson International Ltd.,Automobile and Auto Components,EQ,,MOTHERSON.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+DLF,DLF Ltd.,Realty,EQ,,DLF.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+AMBUJACEM,Ambuja Cements Ltd.,Construction Materials,EQ,,AMBUJACEM.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+INDUSINDBK,IndusInd Bank Ltd.,Financial Services,EQ,,INDUSINDBK.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+BANKBARODA,Bank of Baroda,Financial Services,EQ,,BANKBARODA.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+PNB,Punjab National Bank,Financial Services,EQ,,PNB.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+CANBK,Canara Bank,Financial Services,EQ,,CANBK.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+CHOLAFIN,Cholamandalam Investment & Finance Co. Ltd.,Financial Services,EQ,,CHOLAFIN.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+PFC,Power Finance Corporation Ltd.,Financial Services,EQ,,PFC.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+RECLTD,REC Ltd.,Financial Services,EQ,,RECLTD.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+IRFC,Indian Railway Finance Corporation Ltd.,Financial Services,EQ,,IRFC.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+RVNL,Rail Vikas Nigam Ltd.,Construction,EQ,,RVNL.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+BPCL,Bharat Petroleum Corporation Ltd.,Oil Gas & Consumable Fuels,EQ,,BPCL.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+IOC,Indian Oil Corporation Ltd.,Oil Gas & Consumable Fuels,EQ,,IOC.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+GAIL,GAIL (India) Ltd.,Oil Gas & Consumable Fuels,EQ,,GAIL.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+VEDL,Vedanta Ltd.,Metals & Mining,EQ,,VEDL.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+JINDALSTEL,Jindal Steel & Power Ltd.,Metals & Mining,EQ,,JINDALSTEL.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+DIVISLAB,Divi's Laboratories Ltd.,Healthcare,EQ,,DIVISLAB.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+TORNTPHARM,Torrent Pharmaceuticals Ltd.,Healthcare,EQ,,TORNTPHARM.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
+LUPIN,Lupin Ltd.,Healthcare,EQ,,LUPIN.NS,Extended Universe,2026-12-21,extended_multi_asset_catalog,Extended Equity,True,1246.0,2021-12-07,2026-12-21
