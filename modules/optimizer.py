@@ -701,49 +701,91 @@ def compute_portfolio_scenarios(
     years: float,
     historical_portfolio_returns: Optional[pd.Series] = None,
 ) -> Dict:
-    """Estimate base, optimistic, and pessimistic portfolio outcomes using log-normal (GBM) compounding.
+    """Compute illustrative forward log-normal (GBM) wealth scenarios from historical inputs.
 
-    Applies Ito variance drag (-0.5 * sigma^2) so median compound growth reflects
-    realistic geometric compounding rather than overstated arithmetic drift.
+    Exact discrete-to-continuous conversion:
+      - Input ``exp_annual_return`` (R_a) is the discrete annualized arithmetic expected
+        return such that E[S_T / S_0] = (1 + R_a)^T.
+      - Continuous expected drift: mu_c = ln(1 + R_a)
+      - Continuous log-return median drift (Ito's lemma): m = mu_c - 0.5 * sigma^2
+      - Implied median annualized CAGR: g_50 = exp(m) - 1 = (1 + R_a) * exp(-0.5 * sigma^2) - 1
+      - Probability of capital loss: P(S_T < S_0) = Phi(-m * sqrt(T) / sigma)
+
+    Historical estimates are used strictly as illustrative model inputs — NOT forecasts
+    or guarantees of future returns.
     """
+    from scipy.stats import norm
+
+    init = float(initial_amount)
     t = max(float(years), 1.0 / 12.0)
     mu_a = float(exp_annual_return)
+    if mu_a <= -1.0:
+        raise ValueError("exp_annual_return must be greater than -100% (-1.0).")
+    if init < 0.0:
+        raise ValueError("initial_amount cannot be negative.")
     sigma_ann = max(0.0, float(exp_annual_vol))
-    # Continuous-time geometric median drift: mu_g = mu - 0.5 * sigma^2
-    log_drift = mu_a - 0.5 * (sigma_ann ** 2)
-    z = 0.67448975  # 25th / 75th standard normal quantile
 
-    fv_base = float(initial_amount * np.exp(log_drift * t))
-    fv_opt = float(initial_amount * np.exp(log_drift * t + z * sigma_ann * np.sqrt(t)))
-    fv_pess = float(initial_amount * np.exp(log_drift * t - z * sigma_ann * np.sqrt(t)))
+    # Exact discrete-to-continuous conversion so E[S_T] = S_0 * (1 + mu_a)^T
+    mu_c = float(np.log1p(mu_a))
+    median_log_drift = mu_c - 0.5 * (sigma_ann ** 2)
+    sqrt_t = float(np.sqrt(t))
+    z_25 = 0.67448975   # 25th / 75th percentile
+    z_05 = 1.64485363   # 5th percentile (severe downside)
 
-    # Equivalent annualized CAGR implied by each horizon terminal value
-    base_rate = (fv_base / initial_amount) ** (1.0 / t) - 1.0 if initial_amount > 0 else mu_a
-    opt_rate = (fv_opt / initial_amount) ** (1.0 / t) - 1.0 if initial_amount > 0 else mu_a
-    pess_rate = (fv_pess / initial_amount) ** (1.0 / t) - 1.0 if initial_amount > 0 else mu_a
+    fv_mean = float(init * np.exp(mu_c * t))  # exact S_0 * (1 + mu_a)^T
+    fv_base = float(init * np.exp(median_log_drift * t))
+    fv_opt = float(init * np.exp(median_log_drift * t + z_25 * sigma_ann * sqrt_t))
+    fv_pess = float(init * np.exp(median_log_drift * t - z_25 * sigma_ann * sqrt_t))
+    fv_p5 = float(init * np.exp(median_log_drift * t - z_05 * sigma_ann * sqrt_t))
 
-    one_year_base = initial_amount * base_rate
+    # Equivalent annualized CAGR implied by each terminal quantile
+    def _cagr(fv: float) -> float:
+        return float((fv / init) ** (1.0 / t) - 1.0) if init > 0 else mu_a
+
+    base_rate = _cagr(fv_base)
+    opt_rate = _cagr(fv_opt)
+    pess_rate = _cagr(fv_pess)
+    p5_rate = _cagr(fv_p5)
+
+    # Exact closed-form GBM probability of ending below initial capital
+    if sigma_ann <= 1e-12:
+        prob_loss = 1.0 if mu_a < 0.0 else 0.0
+    else:
+        prob_loss = float(norm.cdf((-median_log_drift * sqrt_t) / sigma_ann))
+
+    one_year_base = init * base_rate
     daily_var95_inr = None
     if historical_portfolio_returns is not None and len(historical_portfolio_returns) > 30:
-        daily_var95_inr = float(np.percentile(historical_portfolio_returns.dropna().values, 5) * initial_amount)
+        daily_var95_inr = float(np.percentile(historical_portfolio_returns.dropna().values, 5) * init)
 
     return {
-        "initial_amount": float(initial_amount),
+        "initial_amount": init,
         "years": t,
-        "base_rate": float(base_rate),
-        "optimistic_rate": float(opt_rate),
-        "pessimistic_rate": float(pess_rate),
+        "historical_arithmetic_return": mu_a,
+        "continuous_drift": mu_c,
+        "median_log_drift": float(median_log_drift),
+        "volatility": sigma_ann,
+        "expected_mean_fv": fv_mean,
+        "base_rate": base_rate,
+        "optimistic_rate": opt_rate,
+        "pessimistic_rate": pess_rate,
+        "severe_p5_rate": p5_rate,
         "est_annual_profit_base": float(one_year_base),
         "future_value_base": fv_base,
         "future_value_optimistic": fv_opt,
         "future_value_pessimistic": fv_pess,
-        "gain_base": fv_base - initial_amount,
-        "gain_optimistic": fv_opt - initial_amount,
-        "gain_pessimistic": fv_pess - initial_amount,
+        "future_value_severe_p5": fv_p5,
+        "gain_base": fv_base - init,
+        "gain_optimistic": fv_opt - init,
+        "gain_pessimistic": fv_pess - init,
+        "gain_severe_p5": fv_p5 - init,
+        "prob_capital_loss": prob_loss,
         "daily_var95_inr": daily_var95_inr,
         "assumptions": (
-            f"Log-normal (GBM) compound scenarios with variance drag (-½σ²): drift {mu_a*100:.2f}%, "
-            f"geometric median {base_rate*100:.2f}%, volatility {sigma_ann*100:.2f}%, "
-            f"25th–75th percentile band (±0.6745·σ√T). Not a guarantee of future profits."
+            f"Illustrative forward GBM scenarios (NOT a future prediction) derived from historical "
+            f"estimates: discrete arithmetic mean {mu_a*100:.2f}% -> continuous drift ln(1+R)={mu_c*100:.2f}%, "
+            f"volatility {sigma_ann*100:.2f}%, median log drift m=μc−½σ²={median_log_drift*100:.2f}% "
+            f"(median CAGR {base_rate*100:.2f}% p.a., E[FV] matches {mu_a*100:.2f}% p.a.). "
+            f"P(capital loss over {t:.1f}Y)={prob_loss*100:.1f}%. Past data does not guarantee future returns."
         ),
     }

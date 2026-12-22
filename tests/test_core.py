@@ -477,9 +477,28 @@ def test_audit_math_bias_rebalancing_stress_and_backtest(synthetic_market):
     res_exit = optimizer.optimize_portfolio("Equal Weight", rets, mu, cov, sector_map=sectors, constraints=cons_exit)
     assert res_exit.turnover >= 0.5 - 1e-6
 
-    # GBM variance drag: base FV strictly below arithmetic exp(mu*t) when vol > 0
-    sc = optimizer.compute_portfolio_scenarios(100_000.0, 0.14, 0.25, 5.0)
-    assert sc["future_value_base"] < 100_000.0 * np.exp(0.14 * 5.0)
+    # GBM discrete-to-continuous conversion regression (31.41% discrete must NOT become ~35.68%!)
+    sc_31 = optimizer.compute_portfolio_scenarios(100_000.0, 0.3141, 0.14, 5.0)
+    expected_cagr_50 = 1.3141 * np.exp(-0.5 * 0.14 ** 2) - 1.0
+    assert abs(sc_31["continuous_drift"] - np.log(1.3141)) < 1e-12
+    assert abs(sc_31["base_rate"] - expected_cagr_50) < 1e-10
+    assert sc_31["base_rate"] < 0.3141  # strictly below discrete mean due to variance drag
+    assert abs(sc_31["expected_mean_fv"] - 100_000.0 * (1.3141 ** 5.0)) < 1e-6
+    assert sc_31["future_value_severe_p5"] <= sc_31["future_value_pessimistic"] <= sc_31["future_value_base"] <= sc_31["future_value_optimistic"]
+    assert sc_31["future_value_base"] < sc_31["expected_mean_fv"]
+    assert 0.0 < sc_31["prob_capital_loss"] < 0.05
+
+    # Zero-volatility exact identity: median CAGR == input discrete return
+    sc_zero = optimizer.compute_portfolio_scenarios(100_000.0, 0.12, 0.0, 5.0)
+    assert abs(sc_zero["base_rate"] - 0.12) < 1e-12
+    assert abs(sc_zero["future_value_severe_p5"] - sc_zero["future_value_optimistic"]) < 1e-6
+    assert sc_zero["prob_capital_loss"] == 0.0
+
+    # Negative expected return -> higher loss probability, invalid <= -100% rejected
+    sc_neg = optimizer.compute_portfolio_scenarios(100_000.0, -0.10, 0.20, 3.0)
+    assert sc_neg["prob_capital_loss"] > 0.5
+    with pytest.raises(ValueError):
+        optimizer.compute_portfolio_scenarios(100_000.0, -1.0, 0.20, 3.0)
 
     # Threshold rebalancing executed turnover strictly equals traded legs / (2 * value)
     target = {"AAA": 0.25, "BBB": 0.25, "CCC": 0.25, "DDD": 0.25}

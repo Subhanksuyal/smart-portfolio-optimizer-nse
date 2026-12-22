@@ -259,7 +259,7 @@ def render(bundle: Dict) -> None:
         st.subheader(f"2. Portfolio Summary — {st.session_state.get('active_portfolio_name', '')}")
         k1, k2, k3, k4, k5 = st.columns(5)
         with k1:
-            render_kpi_card("Est. Annual Return", format_pct(res.expected_return), f"Net (1× deploy): {format_pct(res.net_expected_return)}", "pos" if res.expected_return >= 0 else "neg", "CAGR")
+            render_kpi_card("Hist. Est. Ann. Return", format_pct(res.expected_return), f"Arith. | Net (1× deploy): {format_pct(res.net_expected_return)}", "pos" if res.expected_return >= 0 else "neg")
         with k2:
             render_kpi_card("Portfolio Risk (Vol)", format_pct(res.expected_volatility), f"Max DD: {format_pct(pm['max_drawdown'])}", "warn" if res.expected_volatility > 0.2 else "neutral", "Volatility")
         with k3:
@@ -269,18 +269,25 @@ def render(bundle: Dict) -> None:
         with k5:
             render_kpi_card("Health Score*", f"{hs['total_score']:.1f}/100", hs["grade"], "pos" if hs["total_score"] >= 65 else "warn")
 
-        # Expected Returns & Profit Simulator
-        st.subheader("3. Expected Returns & Profit Simulator (Non-Guaranteed Scenarios)")
-        sc_a, sc_b, sc_c, sc_d = st.columns(4)
+        # Expected Returns & Profit Simulator (Illustrative GBM Scenarios — NOT Forecasts)
+        st.subheader("3. Illustrative Forward Scenarios (From Historical Estimates, Not Forecasts)")
+        sc_a, sc_b, sc_c, sc_d, sc_e = st.columns(5)
         with sc_a:
-            render_kpi_card("Total Invested (Lump Sum)", format_inr(cap, 0), f"Horizon: {yrs} year(s)")
+            render_kpi_card(
+                "Total Invested / P(Loss)",
+                format_inr(cap, 0),
+                f"P(Loss): {format_pct(scenarios['prob_capital_loss'], 1)} ({yrs}Y)",
+                "neg" if scenarios["prob_capital_loss"] > 0.20 else ("warn" if scenarios["prob_capital_loss"] > 0.05 else "neutral"),
+            )
         with sc_b:
-            render_kpi_card("Pessimistic (25th pct)", format_inr(scenarios["future_value_pessimistic"], 0), f"Gain/Loss: {format_inr(scenarios['gain_pessimistic'], 0)} ({format_pct(scenarios['pessimistic_rate'])})", "neg" if scenarios["gain_pessimistic"] < 0 else "warn")
+            render_kpi_card("Severe Downside (P5)", format_inr(scenarios["future_value_severe_p5"], 0), f"Gain/Loss: {format_inr(scenarios['gain_severe_p5'], 0)} ({format_pct(scenarios['severe_p5_rate'])})", "neg" if scenarios["gain_severe_p5"] < 0 else "warn")
         with sc_c:
-            render_kpi_card("Base Case (Historical Drift)", format_inr(scenarios["future_value_base"], 0), f"Est. Profit: {format_inr(scenarios['gain_base'], 0)} ({format_pct(scenarios['base_rate'])})", "pos" if scenarios["gain_base"] >= 0 else "neg")
+            render_kpi_card("Pessimistic (P25)", format_inr(scenarios["future_value_pessimistic"], 0), f"Gain/Loss: {format_inr(scenarios['gain_pessimistic'], 0)} ({format_pct(scenarios['pessimistic_rate'])})", "neg" if scenarios["gain_pessimistic"] < 0 else "warn")
         with sc_d:
-            render_kpi_card("Optimistic (75th pct)", format_inr(scenarios["future_value_optimistic"], 0), f"Est. Profit: {format_inr(scenarios['gain_optimistic'], 0)} ({format_pct(scenarios['optimistic_rate'])})", "pos")
-        st.caption(f"*{scenarios['assumptions']}  Daily 95% VaR loss estimate: **{format_inr(scenarios['daily_var95_inr'], 0)}**.*")
+            render_kpi_card("GBM Median (P50)", format_inr(scenarios["future_value_base"], 0), f"CAGR: {format_pct(scenarios['base_rate'])} | Mean FV: {format_inr(scenarios['expected_mean_fv'], compact=True)}", "pos" if scenarios["gain_base"] >= 0 else "neg")
+        with sc_e:
+            render_kpi_card("Optimistic (P75)", format_inr(scenarios["future_value_optimistic"], 0), f"Gain: {format_inr(scenarios['gain_optimistic'], 0)} ({format_pct(scenarios['optimistic_rate'])})", "pos")
+        st.caption(f"*{scenarios['assumptions']}  Daily 95% historical VaR estimate: **{format_inr(scenarios['daily_var95_inr'], 0)}**.*")
 
         # Allocation table & chart
         col_t, col_c = st.columns([3, 2])
