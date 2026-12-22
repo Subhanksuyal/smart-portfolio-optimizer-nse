@@ -19,42 +19,51 @@ from modules.preprocessing import (
     validate_and_clean_stocks,
 )
 
-# Palette tokens (refined slate/navy + teal/emerald accents)
+# Institutional neutral fintech tokens (Obsidian / Alabaster + restrained data accents)
 DARK_TOKENS = {
-    "bg": "#0b1120",
-    "surface": "#111a2e",
-    "surface_alt": "#16213a",
-    "border": "rgba(148, 163, 184, 0.16)",
-    "text": "#f1f5f9",
-    "muted": "#94a3b8",
-    "accent": "#14b8a6",
-    "accent_soft": "rgba(20, 184, 166, 0.14)",
-    "positive": "#10b981",
-    "negative": "#f43f5e",
-    "warning": "#f59e0b",
+    "bg": "#0c0e12",
+    "surface": "#12151b",
+    "surface_alt": "#181c24",
+    "surface_hover": "#1d222c",
+    "border": "#242934",
+    "border_strong": "#323846",
+    "text": "#eceef2",
+    "text_secondary": "#b4bac7",
+    "muted": "#7f8797",
+    "accent": "#3b82f6",
+    "accent_soft": "rgba(59, 130, 246, 0.12)",
+    "positive": "#22c55e",
+    "negative": "#ef4444",
+    "warning": "#d9a036",
     "plotly_template": "plotly_dark",
-    "grid": "rgba(148, 163, 184, 0.12)",
+    "grid": "rgba(255, 255, 255, 0.06)",
+    "scrollbar": "rgba(148, 163, 184, 0.22)",
 }
 
 LIGHT_TOKENS = {
-    "bg": "#f4f7fb",
+    "bg": "#f6f7f9",
     "surface": "#ffffff",
-    "surface_alt": "#f1f5f9",
-    "border": "rgba(15, 23, 42, 0.10)",
-    "text": "#0f172a",
-    "muted": "#475569",
-    "accent": "#0d9488",
-    "accent_soft": "rgba(13, 148, 136, 0.10)",
-    "positive": "#059669",
-    "negative": "#e11d48",
-    "warning": "#d97706",
+    "surface_alt": "#f0f2f5",
+    "surface_hover": "#eceef2",
+    "border": "#e2e5ea",
+    "border_strong": "#cdd2da",
+    "text": "#111318",
+    "text_secondary": "#383e49",
+    "muted": "#666e7c",
+    "accent": "#2563eb",
+    "accent_soft": "rgba(37, 99, 235, 0.08)",
+    "positive": "#16a34a",
+    "negative": "#dc2626",
+    "warning": "#b45309",
     "plotly_template": "plotly_white",
-    "grid": "rgba(15, 23, 42, 0.08)",
+    "grid": "rgba(17, 19, 24, 0.06)",
+    "scrollbar": "rgba(17, 19, 24, 0.18)",
 }
 
+# Restrained institutional chart series palette (no rainbow neon)
 CHART_COLORS = [
-    "#14b8a6", "#3b82f6", "#f59e0b", "#8b5cf6", "#ec4899",
-    "#10b981", "#f97316", "#06b6d4", "#eab308", "#6366f1",
+    "#3b82f6", "#22a06b", "#d9a036", "#8b94a5", "#e05a5a",
+    "#5fa8d3", "#a3b18a", "#c97b63", "#718096", "#4f6d7a",
 ]
 
 
@@ -63,17 +72,35 @@ def get_theme_tokens() -> Dict[str, str]:
     return LIGHT_TOKENS if theme == "light" else DARK_TOKENS
 
 
-def apply_custom_theme() -> None:
-    """Inject modern responsive CSS matching the active Dark or Light theme."""
+def get_brand_mark_svg(size: int = 24) -> str:
+    """Minimal geometric SVG mark for SmartPortfolio (replaces emoji)."""
     t = get_theme_tokens()
-    code_bg = "rgba(255,255,255,0.08)" if st.session_state.get("theme", "dark") == "dark" else "rgba(15,23,42,0.06)"
+    return (
+        f'<svg width="{size}" height="{size}" viewBox="0 0 28 28" fill="none" '
+        f'xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">'
+        f'<rect x="1" y="1" width="26" height="26" rx="6" fill="{t["surface_alt"]}" '
+        f'stroke="{t["border_strong"]}" stroke-width="1"/>'
+        f'<path d="M6.5 18.5L11.5 13.5L15 16L21.5 9.5" stroke="{t["accent"]}" '
+        f'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+        f'<circle cx="21.5" cy="9.5" r="2" fill="{t["positive"]}"/>'
+        f'</svg>'
+    )
+
+
+def apply_custom_theme() -> None:
+    """Inject crisp institutional fintech CSS matching active Dark or Light theme."""
+    t = get_theme_tokens()
+    is_dark = st.session_state.get("theme", "dark") == "dark"
+    code_bg = "rgba(255,255,255,0.06)" if is_dark else "rgba(17,19,24,0.05)"
+    active_bg = "rgba(59,130,246,0.12)" if is_dark else "rgba(37,99,235,0.08)"
     st.markdown(
         f"""
         <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
         html, body, [class*="css"] {{
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            -webkit-font-smoothing: antialiased;
         }}
         .stApp {{
             background-color: {t['bg']};
@@ -82,18 +109,63 @@ def apply_custom_theme() -> None:
         .stApp p, .stApp li, .stApp label, .stApp span, .stApp h1, .stApp h2, .stApp h3, .stApp h4 {{
             color: {t['text']};
         }}
+        .stApp h2, .stApp h3 {{
+            font-weight: 600 !important;
+            letter-spacing: -0.015em;
+            font-size: 1.08rem !important;
+            margin-top: 0.9rem !important;
+            margin-bottom: 0.45rem !important;
+        }}
         .stApp [data-testid="stCaptionContainer"], .stApp [data-testid="stCaptionContainer"] p {{
             color: {t['muted']} !important;
+            font-size: 0.78rem;
         }}
         .stApp code {{
             background-color: {code_bg} !important;
-            color: {t['accent']} !important;
+            color: {t['text_secondary']} !important;
+            font-family: 'JetBrains Mono', monospace !important;
+            font-size: 0.78em;
             padding: 1px 6px;
-            border-radius: 5px;
+            border-radius: 4px;
+            border: 1px solid {t['border']};
         }}
+        /* Reduce default top padding */
+        .block-container {{
+            padding-top: 1.8rem !important;
+            padding-bottom: 2.2rem !important;
+            max-width: 1400px;
+        }}
+        [data-testid="stHeader"] {{
+            background-color: transparent;
+        }}
+        /* Subtle thin scrollbars */
+        ::-webkit-scrollbar {{
+            width: 5px;
+            height: 5px;
+        }}
+        ::-webkit-scrollbar-track {{
+            background: transparent;
+        }}
+        ::-webkit-scrollbar-thumb {{
+            background: {t['scrollbar']};
+            border-radius: 99px;
+        }}
+        ::-webkit-scrollbar-thumb:hover {{
+            background: {t['muted']};
+        }}
+
+        /* --- Sidebar shell --- */
         [data-testid="stSidebar"] {{
             background-color: {t['surface']} !important;
-            border-right: 1px solid {t['border']};
+            border-right: 1px solid {t['border']} !important;
+            min-width: 248px !important;
+            max-width: 260px !important;
+        }}
+        [data-testid="stSidebar"] [data-testid="stSidebarContent"] {{
+            padding-top: 0.85rem;
+        }}
+        [data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{
+            padding: 0.5rem 0.85rem 1rem 0.85rem !important;
         }}
         [data-testid="stSidebar"] p,
         [data-testid="stSidebar"] span,
@@ -103,103 +175,296 @@ def apply_custom_theme() -> None:
         }}
         [data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {{
             color: {t['muted']} !important;
+            font-size: 0.73rem;
+            line-height: 1.4;
         }}
-        [data-testid="stHeader"] {{
-            background-color: transparent;
+        [data-testid="stSidebar"] hr {{
+            border-color: {t['border']} !important;
+            margin: 0.65rem 0 !important;
         }}
-        /* Tabs contrast */
+
+        /* --- Clean dot-free SaaS sidebar navigation --- */
+        [data-testid="stSidebar"] div[data-testid="stRadio"] > div[role="radiogroup"] {{
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }}
+        [data-testid="stSidebar"] div[data-testid="stRadio"] label {{
+            display: flex !important;
+            align-items: center;
+            width: 100%;
+            margin: 0 !important;
+            padding: 4.5px 10px !important;
+            border-radius: 6px !important;
+            border-left: 2px solid transparent;
+            cursor: pointer;
+            transition: background-color 0.12s ease, border-color 0.12s ease;
+        }}
+        [data-testid="stSidebar"] div[data-testid="stRadio"] label:hover {{
+            background-color: {t['surface_hover']} !important;
+        }}
+        /* Hide native radio circle inside sidebar nav */
+        [data-testid="stSidebar"] div[data-testid="stRadio"] label > div:first-child {{
+            display: none !important;
+        }}
+        [data-testid="stSidebar"] div[data-testid="stRadio"] label p {{
+            font-size: 0.83rem !important;
+            font-weight: 500 !important;
+            color: {t['text_secondary']} !important;
+            margin: 0 !important;
+            line-height: 1.35 !important;
+        }}
+        [data-testid="stSidebar"] div[data-testid="stRadio"] label:has(input:checked) {{
+            background-color: {active_bg} !important;
+            border-left: 2px solid {t['accent']} !important;
+        }}
+        [data-testid="stSidebar"] div[data-testid="stRadio"] label:has(input:checked) p {{
+            color: {t['text']} !important;
+            font-weight: 600 !important;
+        }}
+        [data-testid="stSidebar"] div[data-testid="stRadio"] label:has(input:checked) {{
+            border-radius: 2px 6px 6px 2px !important;
+        }}
+
+        /* --- Sidebar brand & user card --- */
+        .spo-brand {{
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 2px 2px 10px 2px;
+        }}
+        .spo-brand-name {{
+            font-size: 0.96rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: {t['text']} !important;
+            line-height: 1.15;
+        }}
+        .spo-brand-tag {{
+            font-size: 0.68rem;
+            font-weight: 500;
+            color: {t['muted']} !important;
+            letter-spacing: 0.01em;
+        }}
+        .spo-user-card {{
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            padding: 7px 9px;
+            margin-bottom: 10px;
+            background: {t['surface_alt']};
+            border: 1px solid {t['border']};
+            border-radius: 8px;
+        }}
+        .spo-avatar {{
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            background: {t['accent_soft']};
+            border: 1px solid {t['border_strong']};
+            color: {t['accent']} !important;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.72rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }}
+        .spo-user-name {{
+            font-size: 0.79rem;
+            font-weight: 600;
+            color: {t['text']} !important;
+            line-height: 1.2;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 155px;
+        }}
+        .spo-user-handle {{
+            font-size: 0.68rem;
+            color: {t['muted']} !important;
+            font-family: 'JetBrains Mono', monospace;
+            line-height: 1.2;
+        }}
+        .spo-meta-grid {{
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 4px 8px;
+            padding: 8px 10px;
+            margin: 6px 0 8px 0;
+            border: 1px solid {t['border']};
+            border-radius: 8px;
+            background: {t['surface_alt']};
+            font-size: 0.72rem;
+        }}
+        .spo-meta-k {{ color: {t['muted']} !important; }}
+        .spo-meta-v {{
+            color: {t['text_secondary']} !important;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.70rem;
+            text-align: right;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 130px;
+        }}
+
+        /* --- Tabs --- */
+        button[data-baseweb="tab"] {{
+            padding: 8px 12px !important;
+        }}
         button[data-baseweb="tab"] p, button[data-baseweb="tab"] span {{
             color: {t['muted']} !important;
-            font-weight: 600;
+            font-weight: 500;
+            font-size: 0.84rem;
         }}
         button[data-baseweb="tab"][aria-selected="true"] p, button[data-baseweb="tab"][aria-selected="true"] span {{
-            color: {t['accent']} !important;
-        }}
-        /* Radio & checkbox labels */
-        div[data-testid="stRadio"] label p, div[data-testid="stCheckbox"] label p, div[data-testid="stToggle"] label p {{
             color: {t['text']} !important;
+            font-weight: 600;
         }}
+        [data-baseweb="tab-highlight"] {{
+            background-color: {t['accent']} !important;
+            height: 2px !important;
+        }}
+
+        /* --- Form controls & buttons --- */
+        div[data-testid="stRadio"] label p,
+        div[data-testid="stCheckbox"] label p,
+        div[data-testid="stToggle"] label p {{
+            color: {t['text']} !important;
+            font-size: 0.84rem;
+        }}
+        button[kind="primary"], [data-testid="stFormSubmitButton"] button[kind="primaryFormSubmit"] {{
+            background-color: {t['accent']} !important;
+            border: 1px solid {t['accent']} !important;
+            color: #ffffff !important;
+            font-weight: 600 !important;
+            font-size: 0.84rem !important;
+            border-radius: 7px !important;
+            transition: opacity 0.12s ease !important;
+        }}
+        button[kind="primary"]:hover, [data-testid="stFormSubmitButton"] button[kind="primaryFormSubmit"]:hover {{
+            opacity: 0.90 !important;
+        }}
+        button[kind="secondary"] {{
+            background-color: {t['surface_alt']} !important;
+            border: 1px solid {t['border_strong']} !important;
+            color: {t['text']} !important;
+            font-size: 0.82rem !important;
+            font-weight: 500 !important;
+            border-radius: 7px !important;
+        }}
+        button[kind="secondary"]:hover {{
+            background-color: {t['surface_hover']} !important;
+            border-color: {t['muted']} !important;
+        }}
+
+        /* --- Clean flat institutional KPI cards --- */
         .spo-card {{
             background: {t['surface']};
             border: 1px solid {t['border']};
-            border-radius: 14px;
-            padding: 15px 16px;
+            border-radius: 10px;
+            padding: 14px 16px;
             margin-bottom: 10px;
-            min-height: 114px;
+            min-height: 104px;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            transition: transform 0.15s ease, border-color 0.15s ease;
+            transition: border-color 0.15s ease;
         }}
         .spo-card:hover {{
-            border-color: {t['accent']};
+            border-color: {t['border_strong']};
         }}
         .spo-metric-label {{
-            font-size: 0.72rem;
+            font-size: 0.69rem;
             font-weight: 600;
             text-transform: uppercase;
-            letter-spacing: 0.04em;
+            letter-spacing: 0.055em;
             color: {t['muted']} !important;
             margin-bottom: 6px;
             line-height: 1.25;
         }}
         .spo-metric-value {{
-            font-size: clamp(1.06rem, 1.32vw, 1.40rem);
-            font-weight: 700;
+            font-family: 'Inter', sans-serif;
+            font-variant-numeric: tabular-nums lining-nums;
+            font-size: clamp(1.08rem, 1.38vw, 1.44rem);
+            font-weight: 600;
+            letter-spacing: -0.025em;
             color: {t['text']} !important;
             line-height: 1.15;
             white-space: nowrap;
         }}
         .spo-metric-delta {{
-            font-size: 0.78rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-variant-numeric: tabular-nums;
+            font-size: 0.72rem;
             font-weight: 500;
-            margin-top: 5px;
-            line-height: 1.25;
+            margin-top: 6px;
+            line-height: 1.2;
         }}
         .spo-pos {{ color: {t['positive']} !important; }}
         .spo-neg {{ color: {t['negative']} !important; }}
         .spo-warn {{ color: {t['warning']} !important; }}
         .spo-muted {{ color: {t['muted']} !important; }}
-        .spo-badge {{
-            display: inline-block;
-            padding: 3px 10px;
-            border-radius: 999px;
-            font-size: 0.72rem;
-            font-weight: 600;
-            background: {t['accent_soft']};
-            color: {t['accent']} !important;
-            border: 1px solid {t['accent']}55;
-        }}
+
+        /* --- Page Header (minimal hairline, no glowing pill) --- */
         .spo-page-header {{
-            padding: 4px 0 14px 0;
+            padding: 0 0 12px 0;
             border-bottom: 1px solid {t['border']};
             margin-bottom: 18px;
         }}
         .spo-page-title {{
-            font-size: 1.75rem;
-            font-weight: 700;
+            font-size: 1.52rem;
+            font-weight: 600;
+            letter-spacing: -0.028em;
             color: {t['text']} !important;
-            margin: 0 0 4px 0;
+            margin: 0 0 3px 0;
+            line-height: 1.2;
         }}
         .spo-page-sub {{
-            font-size: 0.92rem;
+            font-size: 0.86rem;
             color: {t['muted']} !important;
             margin: 0;
+            line-height: 1.4;
+        }}
+        .spo-meta-tag {{
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.70rem;
+            font-weight: 500;
+            color: {t['muted']} !important;
+            background: {t['surface_alt']};
+            border: 1px solid {t['border']};
+            padding: 3px 9px;
+            border-radius: 5px;
+            letter-spacing: 0.02em;
+            white-space: nowrap;
         }}
         .spo-disclaimer {{
-            background: {t['surface_alt']};
-            border-left: 3px solid {t['accent']};
-            border-radius: 8px;
-            padding: 10px 14px;
-            font-size: 0.78rem;
+            background: {t['surface']};
+            border-top: 1px solid {t['border']};
+            padding: 11px 2px 2px 2px;
+            font-size: 0.73rem;
             color: {t['muted']} !important;
-            margin-top: 14px;
+            margin-top: 22px;
+            line-height: 1.45;
         }}
         div[data-testid="stMetric"] {{
             background: {t['surface']};
             border: 1px solid {t['border']};
-            border-radius: 12px;
+            border-radius: 10px;
             padding: 12px 14px;
+        }}
+        /* Expander polish */
+        div[data-testid="stExpander"] {{
+            background: {t['surface']};
+            border: 1px solid {t['border']};
+            border-radius: 9px;
+        }}
+        div[data-testid="stDataFrame"] {{
+            border: 1px solid {t['border']};
+            border-radius: 9px;
+            overflow: hidden;
         }}
         </style>
         """,
@@ -208,13 +473,13 @@ def apply_custom_theme() -> None:
 
 
 def render_page_header(title: str, subtitle: str, badge: Optional[str] = None) -> None:
-    badge_html = f'<span class="spo-badge">{badge}</span>' if badge else ""
+    meta_html = f'<span class="spo-meta-tag">{badge}</span>' if badge else ""
     st.markdown(
         f"""
         <div class="spo-page-header">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;">
                 <h1 class="spo-page-title">{title}</h1>
-                {badge_html}
+                {meta_html}
             </div>
             <p class="spo-page-sub">{subtitle}</p>
         </div>
@@ -224,16 +489,15 @@ def render_page_header(title: str, subtitle: str, badge: Optional[str] = None) -
 
 
 def render_kpi_card(label: str, value: str, delta: str = "", delta_kind: str = "neutral", help_key: Optional[str] = None) -> None:
-    """Render a crisp styled financial KPI card with optional glossary tooltip."""
+    """Render a crisp institutional KPI card with tabular figures and optional tooltip."""
     cls = {"pos": "spo-pos", "neg": "spo-neg", "warn": "spo-warn"}.get(delta_kind, "spo-muted")
     tip = GLOSSARY.get(help_key, "") if help_key else ""
     title_attr = f' title="{tip}"' if tip else ""
-    info_dot = " ⓘ" if tip else ""
     delta_html = f'<div class="spo-metric-delta {cls}">{delta}</div>' if delta else ""
     st.markdown(
         f"""
         <div class="spo-card"{title_attr}>
-            <div class="spo-metric-label">{label}{info_dot}</div>
+            <div class="spo-metric-label">{label}</div>
             <div class="spo-metric-value">{value}</div>
             {delta_html}
         </div>
@@ -251,13 +515,13 @@ def style_plotly_fig(fig: go.Figure, height: int = 400, title: str = "", y_title
     fig.update_layout(
         template=t["plotly_template"],
         height=height,
-        title=dict(text=title, x=0.01, xanchor="left", y=0.97, yanchor="top", font=dict(size=13.5, color=t["text"])) if title else None,
+        title=dict(text=title, x=0.01, xanchor="left", y=0.97, yanchor="top", font=dict(size=13, color=t["text"], family="Inter, sans-serif")) if title else None,
         title_font_color=t["text"],
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         font=dict(family="Inter, sans-serif", color=t["text"], size=11),
         font_color=t["text"],
-        margin=dict(l=54, r=28, t=48 if title else 22, b=78),
+        margin=dict(l=54, r=24, t=46 if title else 22, b=76),
         legend=dict(
             orientation="h",
             yanchor="top",
@@ -265,22 +529,25 @@ def style_plotly_fig(fig: go.Figure, height: int = 400, title: str = "", y_title
             xanchor="center",
             x=0.5,
             bgcolor="rgba(0,0,0,0)",
-            font=dict(color=t["text"], size=10.5),
+            font=dict(color=t["text_secondary"], size=10.5),
         ),
         hovermode="x unified",
-        coloraxis_colorbar=dict(tickfont=dict(color=t["text"]), title=dict(font=dict(color=t["text"]))),
+        hoverlabel=dict(bgcolor=t["surface_alt"], bordercolor=t["border_strong"], font=dict(color=t["text"], family="JetBrains Mono, monospace", size=11)),
+        coloraxis_colorbar=dict(tickfont=dict(color=t["muted"]), title=dict(font=dict(color=t["muted"]))),
     )
     fig.update_xaxes(
         gridcolor=t["grid"],
         zeroline=False,
-        title=dict(text=x_title, font=dict(color=t["muted"], size=11)),
-        tickfont=dict(color=t["muted"], size=10.5),
+        linecolor=t["border"],
+        title=dict(text=x_title, font=dict(color=t["muted"], size=10.5)),
+        tickfont=dict(color=t["muted"], size=10, family="JetBrains Mono, monospace"),
     )
     fig.update_yaxes(
         gridcolor=t["grid"],
         zeroline=False,
-        title=dict(text=y_title, font=dict(color=t["muted"], size=11)),
-        tickfont=dict(color=t["muted"], size=10.5),
+        linecolor=t["border"],
+        title=dict(text=y_title, font=dict(color=t["muted"], size=10.5)),
+        tickfont=dict(color=t["muted"], size=10, family="JetBrains Mono, monospace"),
     )
     return fig
 

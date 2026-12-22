@@ -10,20 +10,20 @@ from streamlit.testing.v1 import AppTest
 APP_PATH = str(Path(__file__).resolve().parent.parent / "app.py")
 
 PAGE_LABELS = [
-    "📊 Dashboard",
-    "🌐 Market Explorer",
-    "🔍 Stock Analysis",
-    "🛠️ Portfolio Builder",
-    "⚖️ Portfolio Optimisation",
-    "🛡️ Risk Analytics",
-    "🧠 AI Portfolio Insights",
-    "🌊 Market Regime Analysis",
-    "💥 Stress Testing",
-    "⏮️ Historical Backtesting",
-    "💰 SIP and Wealth Simulator",
-    "🔄 Portfolio Rebalancing",
-    "💾 Saved Portfolios",
-    "📄 Reports and Settings",
+    "Dashboard",
+    "Market Explorer",
+    "Stock Analysis",
+    "Portfolio Builder",
+    "Optimisation",
+    "Risk Analytics",
+    "Explainability",
+    "Market Regimes",
+    "Stress Testing",
+    "Backtesting",
+    "SIP & Wealth",
+    "Rebalancing",
+    "Saved Portfolios",
+    "Reports & Settings",
 ]
 
 
@@ -52,6 +52,6 @@ def test_authenticated_page_renders_cleanly(page_label: str):
     at.session_state["user_key"] = "pytest_user"
     at.run()
     assert not at.exception, f"Initial load exception: {[e.value for e in at.exception]}"
-    if page_label != "📊 Dashboard":
+    if page_label != "Dashboard":
         at.sidebar.radio[0].set_value(page_label).run()
     assert not at.exception, f"Page '{page_label}' threw exception: {[e.value for e in at.exception]}"

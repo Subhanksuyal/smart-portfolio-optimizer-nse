@@ -6,7 +6,7 @@ import streamlit as st
 
 import config
 from modules.database import authenticate_user, get_user_profile, load_preferences, register_user
-from modules.ui_components import get_theme_tokens, render_disclaimer
+from modules.ui_components import get_brand_mark_svg, get_theme_tokens, render_disclaimer
 
 
 def apply_user_session(username: str) -> None:
@@ -64,13 +64,12 @@ def logout_user() -> None:
 
 
 def render() -> None:
-    """Render the centered Sign In / Register screen before unlocking the app."""
+    """Render a minimal institutional Sign In / Create Account screen."""
     t = get_theme_tokens()
 
-    # Keep theme switch accessible on login screen
-    top_l, top_r = st.columns([5, 1])
+    _, top_r = st.columns([5.2, 1.0])
     with top_r:
-        dark_on = st.toggle("Dark Theme", value=(st.session_state.get("theme", "dark") == "dark"), key="auth_dark_toggle")
+        dark_on = st.toggle("Dark", value=(st.session_state.get("theme", "dark") == "dark"), key="auth_dark_toggle")
         desired = "dark" if dark_on else "light"
         if desired != st.session_state.get("theme", "dark"):
             st.session_state["theme"] = desired
@@ -78,93 +77,55 @@ def render() -> None:
 
     st.markdown(
         f"""
-        <style>
-        .spo-auth-hero {{
-            text-align: center;
-            padding: 4px 12px 4px 12px;
-        }}
-        .spo-auth-title {{
-            font-size: 1.75rem;
-            font-weight: 800;
-            color: {t['text']};
-            margin: 2px 0 4px 0;
-            letter-spacing: -0.02em;
-        }}
-        .spo-auth-sub {{
-            font-size: 0.88rem;
-            color: {t['muted']};
-            margin: 0 auto 8px auto;
-            max-width: 560px;
-        }}
-        .spo-auth-pills {{
-            display: flex;
-            justify-content: center;
-            flex-wrap: wrap;
-            gap: 6px;
-            margin-bottom: 10px;
-        }}
-        .spo-auth-pill {{
-            background: {t['surface']};
-            border: 1px solid {t['border']};
-            border-radius: 999px;
-            padding: 3px 10px;
-            font-size: 0.72rem;
-            color: {t['muted']};
-        }}
-        </style>
-        <div class="spo-auth-hero">
-            <div style="font-size:1.85rem;">📈</div>
-            <div class="spo-auth-title">{config.APP_NAME}</div>
-            <div class="spo-auth-sub">
-                Sign in or create an account to build personalised NIFTY 50 portfolios, run walk-forward backtests, simulate SIP wealth, and save your analyses securely.
+        <div style="text-align:center; padding: 14px 0 18px 0;">
+            <div style="display:inline-flex; align-items:center; gap:10px; margin-bottom:10px;">
+                {get_brand_mark_svg(32)}
+                <span style="font-size:1.18rem; font-weight:700; letter-spacing:-0.02em; color:{t['text']};">
+                    SmartPortfolio
+                </span>
             </div>
-            <div class="spo-auth-pills">
-                <span class="spo-auth-pill">~100+ NSE Assets (incl. Gold & ETFs)</span>
-                <span class="spo-auth-pill">8 SciPy Optimisers</span>
-                <span class="spo-auth-pill">Live Yahoo Lookup</span>
-                <span class="spo-auth-pill">PBKDF2-SHA256 Auth</span>
-            </div>
+            <h1 style="font-size:1.58rem; font-weight:600; letter-spacing:-0.028em; color:{t['text']}; margin:0 0 6px 0;">
+                Sign in to your research workspace
+            </h1>
+            <p style="font-size:0.88rem; color:{t['muted']}; max-width:460px; margin:0 auto; line-height:1.45;">
+                Multi-asset NSE portfolio optimisation, walk-forward backtesting, risk analytics, and SIP simulation.
+            </p>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    _, center, _ = st.columns([1.05, 1.5, 1.05])
+    _, center, _ = st.columns([1.25, 1.4, 1.25])
     with center:
-        tab_login, tab_register = st.tabs(["🔐 Sign In", "📝 Create Account"])
+        tab_login, tab_register = st.tabs(["Sign in", "Create account"])
 
         with tab_login:
             with st.form("auth_login_form", clear_on_submit=False):
-                st.markdown("#### Welcome Back")
-                li_user = st.text_input("Username", placeholder="e.g. rahul_ds", key="auth_li_user")
-                li_pass = st.text_input("Password", type="password", placeholder="Enter your password", key="auth_li_pass")
-                submitted = st.form_submit_button("Sign In", type="primary", width="stretch")
+                li_user = st.text_input("Username", placeholder="Enter username", key="auth_li_user")
+                li_pass = st.text_input("Password", type="password", placeholder="Enter password", key="auth_li_pass")
+                submitted = st.form_submit_button("Continue", type="primary", width="stretch")
 
                 if submitted:
                     ok, result = authenticate_user(li_user, li_pass)
                     if ok:
                         apply_user_session(result)
-                        st.success(f"Welcome back, **{result}**! Opening dashboard...")
                         st.rerun()
                     else:
                         st.error(result)
 
-            st.caption("New here? Switch to the **Create Account** tab above to register in seconds.")
-
         with tab_register:
             with st.form("auth_register_form", clear_on_submit=False):
-                st.markdown("#### Create Your Account")
-                rg_name = st.text_input("Full Name (optional)", placeholder="e.g. Rahul Sharma", key="auth_rg_name")
-                rg_email = st.text_input("Email (optional)", placeholder="e.g. rahul@example.com", key="auth_rg_email")
-                rg_user = st.text_input("Username *", placeholder="3+ letters, numbers, '.', '-' or '_'", key="auth_rg_user")
-                rg_pass = st.text_input("Password *", type="password", placeholder="Minimum 6 characters", key="auth_rg_pass")
-                rg_confirm = st.text_input("Confirm Password *", type="password", placeholder="Re-enter password", key="auth_rg_confirm")
-                auto_login = st.checkbox("Sign me in automatically after registration", value=True, key="auth_rg_autologin")
-                reg_submit = st.form_submit_button("Create Account", type="primary", width="stretch")
+                rg_name = st.text_input("Full name (optional)", placeholder="Your name", key="auth_rg_name")
+                rg_email = st.text_input("Email (optional)", placeholder="you@example.com", key="auth_rg_email")
+                rg_user = st.text_input("Username", placeholder="3+ characters", key="auth_rg_user")
+                rg_pass = st.text_input("Password", type="password", placeholder="Minimum 6 characters", key="auth_rg_pass")
+                rg_confirm = st.text_input("Confirm password", type="password", placeholder="Re-enter password", key="auth_rg_confirm")
+                auto_login = st.checkbox("Sign in automatically after registration", value=True, key="auth_rg_autologin")
+                reg_submit = st.form_submit_button("Create account", type="primary", width="stretch")
 
                 if reg_submit:
                     if rg_pass != rg_confirm:
-                        st.error("Passwords do not match. Please re-enter carefully.")
+                        st.error("Passwords do not match.")
                     else:
                         ok, msg = register_user(
                             username=rg_user,
@@ -175,16 +136,17 @@ def render() -> None:
                         if ok:
                             if auto_login:
                                 apply_user_session(rg_user)
-                                st.success(f"Account created! Signed in as **{rg_user.strip().lower()}**.")
                                 st.rerun()
                             else:
                                 st.success(msg)
                         else:
                             st.error(msg)
 
-        st.caption(
-            "Security note: Passwords are stored locally in SQLite using **PBKDF2-HMAC-SHA256** "
-            "with 120,000 iterations and a unique random 16-byte salt per user."
+        st.markdown(
+            f'<div style="text-align:center; font-size:0.72rem; color:{t["muted"]}; margin-top:12px;">'
+            f'Local SQLite auth · PBKDF2-HMAC-SHA256 (120,000 iterations, per-user salt)'
+            f'</div>',
+            unsafe_allow_html=True,
         )
 
     render_disclaimer()

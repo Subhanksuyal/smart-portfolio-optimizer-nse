@@ -8,6 +8,7 @@ import config
 from modules.ui_components import (
     apply_custom_theme,
     ensure_session_defaults,
+    get_brand_mark_svg,
     load_market_bundle,
 )
 from pages import (
@@ -30,7 +31,7 @@ from pages import (
 
 st.set_page_config(
     page_title=config.APP_NAME,
-    page_icon="📈",
+    page_icon=None,
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -48,20 +49,20 @@ if not st.session_state.get("is_authenticated", False):
     st.stop()
 
 PAGES = {
-    "📊 Dashboard": dashboard,
-    "🌐 Market Explorer": market_explorer,
-    "🔍 Stock Analysis": stock_analysis,
-    "🛠️ Portfolio Builder": portfolio_builder,
-    "⚖️ Portfolio Optimisation": portfolio_optimisation,
-    "🛡️ Risk Analytics": risk_analytics,
-    "🧠 AI Portfolio Insights": ai_insights,
-    "🌊 Market Regime Analysis": market_regime,
-    "💥 Stress Testing": stress_testing,
-    "⏮️ Historical Backtesting": historical_backtesting,
-    "💰 SIP and Wealth Simulator": sip_wealth,
-    "🔄 Portfolio Rebalancing": rebalancing,
-    "💾 Saved Portfolios": saved_portfolios,
-    "📄 Reports and Settings": reports_settings,
+    "Dashboard": dashboard,
+    "Market Explorer": market_explorer,
+    "Stock Analysis": stock_analysis,
+    "Portfolio Builder": portfolio_builder,
+    "Optimisation": portfolio_optimisation,
+    "Risk Analytics": risk_analytics,
+    "Explainability": ai_insights,
+    "Market Regimes": market_regime,
+    "Stress Testing": stress_testing,
+    "Backtesting": historical_backtesting,
+    "SIP & Wealth": sip_wealth,
+    "Rebalancing": rebalancing,
+    "Saved Portfolios": saved_portfolios,
+    "Reports & Settings": reports_settings,
 }
 
 # Load cached market data once
@@ -71,26 +72,35 @@ except Exception as exc:
     st.error(f"Failed to load market dataset: {exc}")
     st.stop()
 
-# Sidebar navigation & controls
+# Institutional sidebar navigation
 with st.sidebar:
     display_name = st.session_state.get("auth_full_name") or st.session_state.get("auth_username") or "User"
     uname = st.session_state.get("auth_username") or ""
+    parts = [p for p in display_name.replace("_", " ").replace(".", " ").split() if p]
+    initials = ("".join(p[0] for p in parts[:2]) if parts else "U").upper()
+
     st.markdown(
         f"""
-        <div style="padding:4px 0 10px 0;">
-            <div style="font-size:1.15rem;font-weight:700;letter-spacing:-0.01em;">📈 SmartPortfolio</div>
-            <div style="font-size:0.75rem;opacity:0.72;">NIFTY 50 Optimizer & Trend Visualizer</div>
+        <div class="spo-brand">
+            {get_brand_mark_svg(28)}
+            <div>
+                <div class="spo-brand-name">SmartPortfolio</div>
+                <div class="spo-brand-tag">NSE Equity &amp; Multi-Asset</div>
+            </div>
         </div>
-        <div style="padding:8px 10px;border-radius:10px;border:1px solid rgba(148,163,184,0.22);margin-bottom:10px;font-size:0.80rem;">
-            <div style="font-weight:600;">👤 {display_name}</div>
-            <div style="opacity:0.7;font-size:0.72rem;">@{uname}</div>
+        <div class="spo-user-card">
+            <div class="spo-avatar">{initials}</div>
+            <div style="min-width:0;">
+                <div class="spo-user-name">{display_name}</div>
+                <div class="spo-user-handle">@{uname}</div>
+            </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
     selected_page = st.radio(
-        "Navigation",
+        "Workspace",
         options=list(PAGES.keys()),
         index=0,
         label_visibility="collapsed",
@@ -99,28 +109,37 @@ with st.sidebar:
 
     st.divider()
 
-    # Compact theme toggle
-    dark_on = st.toggle("Dark Theme", value=(st.session_state["theme"] == "dark"), key="sidebar_dark_toggle")
+    manifest = bundle.get("manifest", {})
+    ap = st.session_state.get("active_portfolio")
+    ac_counts = manifest.get("asset_class_counts", {})
+    gold_n = ac_counts.get("Gold & Silver", 0)
+    strategy_val = ap["result"].method if (ap and ap["result"].success) else "Default"
+    if len(strategy_val) > 18:
+        strategy_val = strategy_val[:17] + "…"
+
+    st.markdown(
+        f"""
+        <div class="spo-meta-grid">
+            <span class="spo-meta-k">Universe</span>
+            <span class="spo-meta-v">{len(bundle['available_symbols'])} assets</span>
+            <span class="spo-meta-k">Hedges</span>
+            <span class="spo-meta-v">{gold_n} Gold/Silver</span>
+            <span class="spo-meta-k">Strategy</span>
+            <span class="spo-meta-v">{strategy_val}</span>
+            <span class="spo-meta-k">Data thru</span>
+            <span class="spo-meta-v">{manifest.get('actual_max_date', 'N/A')}</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    dark_on = st.toggle("Dark appearance", value=(st.session_state["theme"] == "dark"), key="sidebar_dark_toggle")
     desired_theme = "dark" if dark_on else "light"
     if desired_theme != st.session_state["theme"]:
         st.session_state["theme"] = desired_theme
         st.rerun()
 
-    manifest = bundle.get("manifest", {})
-    ap = st.session_state.get("active_portfolio")
-    if ap and ap["result"].success:
-        st.caption(
-            f"**Active:** {st.session_state.get('active_portfolio_name', 'Portfolio')}\n\n"
-            f"Strategy: `{ap['result'].method}`"
-        )
-    ac_counts = manifest.get("asset_class_counts", {})
-    gold_n = ac_counts.get("Gold & Silver", 0)
-    st.caption(
-        f"**Universe:** {len(bundle['available_symbols'])} assets ({gold_n} Gold/Silver)\n\n"
-        f"**Data Thru:** `{manifest.get('actual_max_date', 'N/A')}`"
-    )
-
-    if st.button("Sign Out", width="stretch", key="sidebar_signout"):
+    if st.button("Sign out", width="stretch", key="sidebar_signout"):
         auth.logout_user()
         st.rerun()
 

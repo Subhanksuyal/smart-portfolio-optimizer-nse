@@ -3,10 +3,10 @@ showSidebarNavigation = false
 
 [theme]
 base = "dark"
-primaryColor = "#14b8a6"
-backgroundColor = "#0b1120"
-secondaryBackgroundColor = "#111a2e"
-textColor = "#f1f5f9"
+primaryColor = "#2f81f7"
+backgroundColor = "#0c0e12"
+secondaryBackgroundColor = "#13161c"
+textColor = "#eceef2"
 
 [server]
 headless = true

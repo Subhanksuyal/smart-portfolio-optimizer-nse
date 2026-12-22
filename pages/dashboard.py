@@ -113,14 +113,14 @@ def render(bundle: Dict) -> None:
         render_kpi_card(
             "Dataset Coverage",
             f"{n_rows:,} rows",
-            f"{len(b_filt)} sessions in {period}",
+            f"{len(b_filt)} sessions ({period})",
             "neutral",
         )
 
     st.markdown("")
 
     # Main charts: NIFTY 50 trend & Sector performance
-    ch1, ch2 = st.columns([3, 2])
+    ch1, ch2 = st.columns([1.22, 1.0])
     with ch1:
         fig_n = go.Figure()
         fig_n.add_trace(
@@ -129,7 +129,7 @@ def render(bundle: Dict) -> None:
                 y=b_filt["Adj Close"],
                 mode="lines",
                 name="NIFTY 50",
-                line=dict(color=t["accent"], width=2.4),
+                line=dict(color=t["accent"], width=2.0),
                 fill="tozeroy",
                 fillcolor=t["accent_soft"],
             )
@@ -141,7 +141,7 @@ def render(bundle: Dict) -> None:
                     y=b_filt["Adj Close"].rolling(50).mean(),
                     mode="lines",
                     name="MA50",
-                    line=dict(color="#f59e0b", width=1.4, dash="dash"),
+                    line=dict(color=t["warning"], width=1.3, dash="dash"),
                 )
             )
         if len(b_filt) >= 200:
@@ -151,10 +151,10 @@ def render(bundle: Dict) -> None:
                     y=b_filt["Adj Close"].rolling(200).mean(),
                     mode="lines",
                     name="MA200",
-                    line=dict(color="#8b5cf6", width=1.4, dash="dot"),
+                    line=dict(color=t["muted"], width=1.3, dash="dot"),
                 )
             )
-        style_plotly_fig(fig_n, height=370, title=f"NIFTY 50 Index Performance ({period})", y_title="Index Level")
+        style_plotly_fig(fig_n, height=430, title=f"NIFTY 50 Index Performance ({period})", y_title="Index Level")
         st.plotly_chart(fig_n, width="stretch")
 
     # Compute stock period returns for gainers/losers & sector bar chart
@@ -181,13 +181,16 @@ def render(bundle: Dict) -> None:
         aliases = {
             "Automobile and Auto Components": "Auto & Comp.",
             "Fast Moving Consumer Goods": "FMCG",
-            "Oil Gas & Consumable Fuels": "Oil, Gas & Fuel",
+            "Oil Gas & Consumable Fuels": "Oil & Gas",
             "Information Technology": "IT Services",
             "Construction Materials": "Const. Mat.",
             "Telecommunication": "Telecom",
             "Financial Services": "Financials",
-            "Consumer Durables": "Cons. Durables",
-            "Consumer Services": "Cons. Services",
+            "Consumer Durables": "Cons. Dur.",
+            "Consumer Services": "Cons. Svc.",
+            "Debt & Government Bonds": "Debt / G-Sec",
+            "Index & Global ETFs": "Index ETFs",
+            "Gold & Precious Metals": "Gold & Silver",
         }
         return aliases.get(name, name)
 
@@ -199,8 +202,9 @@ def render(bundle: Dict) -> None:
             colors = [t["positive"] if v >= 0 else t["negative"] for v in sec_df["Return_Pct"]]
             min_x = float(sec_df["Return_Pct"].min())
             max_x = float(sec_df["Return_Pct"].max())
-            pad_left = min(0.0, min_x) * 1.65 - (5.0 if min_x < 0 else 1.5)
-            pad_right = max(0.0, max_x) * 1.55 + (5.0 if max_x > 0 else 1.5)
+            span = max(max_x - min_x, 10.0)
+            pad_left = min(0.0, min_x) - max(14.0, span * 0.30)
+            pad_right = max(0.0, max_x) + max(14.0, span * 0.30)
             fig_s = go.Figure(
                 go.Bar(
                     x=sec_df["Return_Pct"],
@@ -209,14 +213,14 @@ def render(bundle: Dict) -> None:
                     marker_color=colors,
                     text=[f"{v:+.1f}%" for v in sec_df["Return_Pct"]],
                     textposition="outside",
-                    textfont=dict(size=10, color=t["text"]),
+                    textfont=dict(size=9.5, color=t["text_secondary"], family="JetBrains Mono, monospace"),
                     cliponaxis=True,
                 )
             )
-            style_plotly_fig(fig_s, height=390, title=f"Equal-Weighted Sector Performance ({period})", x_title="Avg Return (%)")
+            style_plotly_fig(fig_s, height=430, title=f"Equal-Weighted Sector Returns ({period})", x_title="Avg Return (%)")
             fig_s.update_xaxes(range=[pad_left, pad_right])
-            fig_s.update_yaxes(automargin=True)
-            fig_s.update_layout(hovermode="closest", margin=dict(l=125, r=24, t=48, b=46), showlegend=False)
+            fig_s.update_yaxes(automargin=True, tickfont=dict(size=10, family="Inter, sans-serif", color=t["muted"]))
+            fig_s.update_layout(hovermode="closest", margin=dict(l=110, r=28, t=46, b=46), showlegend=False)
             st.plotly_chart(fig_s, width="stretch", theme=None)
 
     # Top Gainers & Losers

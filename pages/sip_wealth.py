@@ -81,7 +81,7 @@ def render(bundle: Dict) -> None:
 
         # Indian Equity Capital-Gains Tax Estimator (Union Budget 2024+ rules)
         from modules.wealth import estimate_indian_equity_tax
-        with st.expander("🇮🇳 Indian Equity Capital-Gains Tax Estimator (STCG / LTCG)", expanded=True):
+        with st.expander("Indian Equity Capital-Gains Tax Estimator (STCG / LTCG)", expanded=True):
             tc1, tc2, tc3 = st.columns(3)
             ltcg_r = tc1.number_input("LTCG Rate % (>1Y)", 0.0, 30.0, 12.5, step=0.5, key="sip_ltcg_r") / 100.0
             stcg_r = tc2.number_input("STCG Rate % (≤1Y)", 0.0, 40.0, 20.0, step=0.5, key="sip_stcg_r") / 100.0

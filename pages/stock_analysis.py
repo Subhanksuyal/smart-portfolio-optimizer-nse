@@ -45,7 +45,7 @@ def render(bundle: Dict) -> None:
 
     with tab1:
         # Live On-Demand Lookup for ANY ticker (not limited to cached list!)
-        with st.expander("🔎 Search ANY Stock / ETF / Gold Live (Yahoo Finance)", expanded=False):
+        with st.expander("Search any stock, ETF, or commodity live (Yahoo Finance)", expanded=False):
             st.caption(
                 "Type any NSE ticker (e.g. `GOLDBEES`, `SILVERBEES`, `SUZLON`, `YESBANK`, `ZOMATO`, `RVNL`), "
                 "BSE ticker (`TCS.BO`), or global commodity/stock (`GC=F` Gold Futures, `SI=F` Silver, `AAPL`, `MSFT`)."
@@ -77,7 +77,7 @@ def render(bundle: Dict) -> None:
 
             live_obj = st.session_state.get("sa_live_data")
             if live_obj:
-                if st.button(f"➕ Add '{live_obj['meta']['symbol']}' to Cached Multi-Asset Universe", key="sa_live_save"):
+                if st.button(f"Add '{live_obj['meta']['symbol']}' to Cached Multi-Asset Universe", key="sa_live_save"):
                     from modules.data_collection import append_asset_to_cache
                     ok_add = append_asset_to_cache(live_obj["df"], live_obj["meta"])
                     if ok_add:
