@@ -18,7 +18,10 @@ REGIME_COLORS = {
     "Bear": "#ef4444",
     "Sideways": "#f59e0b",
     "High-Volatility": "#8b5cf6",
+    "Insufficient History": "#64748b",
 }
+
+REGIME_ORDER = ["Bull", "Sideways", "Bear", "High-Volatility", "Insufficient History"]
 
 
 def detect_regimes_rule_based(
@@ -139,6 +142,39 @@ def detect_regimes_kmeans_walkforward(
     return df
 
 
+def align_portfolio_regimes(
+    portfolio_returns: pd.Series,
+    regime_df: pd.DataFrame,
+    regime_col: str = "Regime_Rule",
+) -> pd.DataFrame:
+    """Inner-join portfolio returns with regime labels on matching dates and drop NaNs."""
+    reg = regime_df.set_index("Date")[[regime_col, "Return"]].rename(columns={"Return": "Benchmark_Return"})
+    joined = reg.join(portfolio_returns.rename("Portfolio_Return"), how="inner").dropna()
+    return joined.sort_index()
+
+
+def summarize_aligned_regime_distribution(
+    aligned_df: pd.DataFrame,
+    regime_col: str = "Regime_Rule",
+) -> pd.DataFrame:
+    """Count days and exact percentage share across all rows of an aligned regime DataFrame."""
+    if aligned_df.empty:
+        return pd.DataFrame(columns=["Regime", "Days", "Pct_of_Time"])
+    counts = aligned_df[regime_col].value_counts()
+    total = int(len(aligned_df))
+    ordered_labels = [lbl for lbl in REGIME_ORDER if lbl in counts.index]
+    extra_labels = sorted(lbl for lbl in counts.index if lbl not in REGIME_ORDER)
+    rows = [
+        {
+            "Regime": str(lbl),
+            "Days": int(counts[lbl]),
+            "Pct_of_Time": float(counts[lbl] / total),
+        }
+        for lbl in ordered_labels + extra_labels
+    ]
+    return pd.DataFrame(rows)
+
+
 def analyze_portfolio_by_regime(
     portfolio_returns: pd.Series,
     regime_df: pd.DataFrame,
@@ -146,8 +182,7 @@ def analyze_portfolio_by_regime(
     risk_free_rate: float = config.DEFAULT_RISK_FREE_RATE,
 ) -> pd.DataFrame:
     """Evaluate portfolio performance broken down by each detected market regime."""
-    reg = regime_df.set_index("Date")[[regime_col, "Return"]].rename(columns={"Return": "Benchmark_Return"})
-    joined = reg.join(portfolio_returns.rename("Portfolio_Return"), how="inner").dropna()
+    joined = align_portfolio_regimes(portfolio_returns, regime_df, regime_col=regime_col)
     if joined.empty:
         return pd.DataFrame()
 

@@ -552,3 +552,86 @@ def test_audit_math_bias_rebalancing_stress_and_backtest(synthetic_market):
             train_window_days=120, max_stock_weight=0.10, max_sector_weight=1.0,
         )
 
+
+def test_market_regime_alignment_and_percentage_consistency(synthetic_market):
+    """Table and distribution doughnut must share the exact same aligned evaluation window."""
+    _, rets, _, bench_df, _ = synthetic_market
+    reg_df = market_regime.detect_regimes_rule_based(bench_df)
+    reg_df = market_regime.detect_regimes_kmeans_walkforward(reg_df, min_train_days=150, refit_step=60)
+
+    # Use a shorter portfolio slice (simulating 3Y portfolio vs 5Y benchmark history)
+    port_rets = rets["AAA"].iloc[-200:].copy()
+    # Inject one date missing from benchmark and ensure NaN portfolio returns are excluded
+    port_rets.iloc[0] = np.nan
+
+    for col in ["Regime_Rule", "Regime_KMeans"]:
+        aligned = market_regime.align_portfolio_regimes(port_rets, reg_df, regime_col=col)
+        expected_dates = sorted(
+            set(reg_df.loc[reg_df["Return"].notna(), "Date"]).intersection(
+                set(port_rets.dropna().index)
+            )
+        )
+        assert list(aligned.index) == expected_dates
+        assert len(aligned) == len(expected_dates)
+
+        dist = market_regime.summarize_aligned_regime_distribution(aligned, regime_col=col)
+        tbl = market_regime.analyze_portfolio_by_regime(port_rets, reg_df, regime_col=col)
+
+        # Distribution accounts for 100% of aligned rows
+        assert int(dist["Days"].sum()) == len(aligned)
+        assert float(dist["Pct_of_Time"].sum()) == pytest.approx(1.0, abs=1e-12)
+
+        # Every regime reported in the performance table must match dist Days & Pct_of_Time identically
+        dist_map = dist.set_index("Regime")
+        for _, row in tbl.iterrows():
+            reg_name = row["Regime"]
+            assert reg_name in dist_map.index
+            assert int(row["Days"]) == int(dist_map.loc[reg_name, "Days"])
+            assert float(row["Pct_of_Time"]) == pytest.approx(float(dist_map.loc[reg_name, "Pct_of_Time"]), abs=1e-12)
+
+    # Edge case: rows outside portfolio window (e.g., future or pre-window) must not alter aligned distribution
+    early_port = rets["AAA"].iloc[:220].copy()
+    reg_km_aligned = market_regime.align_portfolio_regimes(early_port, reg_df, regime_col="Regime_KMeans")
+    dist_km = market_regime.summarize_aligned_regime_distribution(reg_km_aligned, regime_col="Regime_KMeans")
+    tbl_km = market_regime.analyze_portfolio_by_regime(early_port, reg_df, regime_col="Regime_KMeans")
+    assert "Insufficient History" in set(dist_km["Regime"])
+    assert "Insufficient History" not in set(tbl_km["Regime"]) if not tbl_km.empty else True
+    assert "Insufficient History" in market_regime.REGIME_COLORS
+    assert int(dist_km["Days"].sum()) == len(reg_km_aligned)
+    assert float(dist_km["Pct_of_Time"].sum()) == pytest.approx(1.0, abs=1e-12)
+
+    # Edge case: <5-day regime stays in dist_df so totals remain 100%, omitted from performance table
+    custom_reg = reg_df[["Date", "Return", "Regime_Rule"]].copy().iloc[-50:].reset_index(drop=True)
+    custom_reg["Regime_Rule"] = "Bull"
+    custom_reg.loc[custom_reg.index[-3:], "Regime_Rule"] = "High-Volatility"  # 3 days (< 5)
+    custom_port = pd.Series(0.001, index=custom_reg["Date"])
+    c_aligned = market_regime.align_portfolio_regimes(custom_port, custom_reg, regime_col="Regime_Rule")
+    c_dist = market_regime.summarize_aligned_regime_distribution(c_aligned, regime_col="Regime_Rule")
+    c_tbl = market_regime.analyze_portfolio_by_regime(custom_port, custom_reg, regime_col="Regime_Rule")
+    assert list(c_dist["Regime"]) == ["Bull", "High-Volatility"]
+    assert list(c_dist["Days"]) == [47, 3]
+    assert float(c_dist["Pct_of_Time"].sum()) == pytest.approx(1.0, abs=1e-12)
+    assert list(c_tbl["Regime"]) == ["Bull"]
+    assert int(c_tbl.iloc[0]["Days"]) == 47
+    assert float(c_tbl.iloc[0]["Pct_of_Time"]) == pytest.approx(47 / 50, abs=1e-12)
+
+    # Mutating benchmark dates outside portfolio window must NOT change aligned distribution
+    reg_mut = reg_df.copy()
+    mask_outside = ~reg_mut["Date"].isin(port_rets.dropna().index)
+    reg_mut.loc[mask_outside, "Regime_Rule"] = "Bear"
+    dist_orig = market_regime.summarize_aligned_regime_distribution(
+        market_regime.align_portfolio_regimes(port_rets, reg_df, regime_col="Regime_Rule"),
+        regime_col="Regime_Rule",
+    )
+    dist_mut = market_regime.summarize_aligned_regime_distribution(
+        market_regime.align_portfolio_regimes(port_rets, reg_mut, regime_col="Regime_Rule"),
+        regime_col="Regime_Rule",
+    )
+    pd.testing.assert_frame_equal(dist_orig, dist_mut)
+
+    # Empty overlap must return empty DataFrames cleanly
+    no_overlap = pd.Series([0.01, 0.02], index=pd.to_datetime(["1990-01-01", "1990-01-02"]))
+    e_aligned = market_regime.align_portfolio_regimes(no_overlap, reg_df, regime_col="Regime_Rule")
+    assert e_aligned.empty
+    assert market_regime.summarize_aligned_regime_distribution(e_aligned, regime_col="Regime_Rule").empty
+    assert market_regime.analyze_portfolio_by_regime(no_overlap, reg_df, regime_col="Regime_Rule").empty

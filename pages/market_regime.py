@@ -13,10 +13,12 @@ import config
 from modules.formatters import format_pct
 from modules.market_regime import (
     REGIME_COLORS,
+    align_portfolio_regimes,
     analyze_portfolio_by_regime,
     compare_static_vs_adaptive,
     detect_regimes_kmeans_walkforward,
     detect_regimes_rule_based,
+    summarize_aligned_regime_distribution,
 )
 from modules.optimizer import OptimizationConstraints, optimize_portfolio
 from modules.risk_analysis import compute_portfolio_returns
@@ -87,14 +89,30 @@ def render(bundle: Dict) -> None:
     style_plotly_fig(fig_tl, height=400, title=f"NIFTY 50 Historical Regime Timeline ({method_view})", y_title="Index Level")
     fig_tl.update_layout(hovermode="x unified")
     st.plotly_chart(fig_tl, width="stretch")
+    full_start = pd.Timestamp(reg_df["Date"].min()).strftime("%Y-%m-%d")
+    full_end = pd.Timestamp(reg_df["Date"].max()).strftime("%Y-%m-%d")
+    st.caption(
+        f"Full benchmark history: {full_start} to {full_end} ({len(reg_df):,} trading sessions). "
+        "Portfolio breakdown charts below use only dates aligned with the active portfolio."
+    )
 
-    # Regime Breakdown + Comparison
+    # Regime Breakdown + Comparison (aligned to identical portfolio evaluation window)
     if ap:
         port_rets = compute_portfolio_returns(ap["aligned_returns"], ap["result"].weights)
+        aligned_reg = align_portfolio_regimes(port_rets, reg_df, regime_col=regime_col)
+        dist_df = summarize_aligned_regime_distribution(aligned_reg, regime_col=regime_col)
         r_tbl = analyze_portfolio_by_regime(port_rets, reg_df, regime_col=regime_col, risk_free_rate=st.session_state["risk_free_rate"])
+        aligned_label = ""
+        if not aligned_reg.empty:
+            aligned_start = pd.Timestamp(aligned_reg.index.min()).strftime("%Y-%m-%d")
+            aligned_end = pd.Timestamp(aligned_reg.index.max()).strftime("%Y-%m-%d")
+            aligned_label = f"{aligned_start} to {aligned_end} ({len(aligned_reg):,} aligned sessions)"
+
         c_l, c_r = st.columns([1.6, 1])
         with c_l:
             st.subheader("Portfolio Performance by Regime")
+            if aligned_label:
+                st.caption(f"Aligned evaluation period: {aligned_label}.")
             if not r_tbl.empty:
                 rd = pd.DataFrame({
                     "Regime": r_tbl["Regime"],
@@ -107,12 +125,38 @@ def render(bundle: Dict) -> None:
                     "Max DD": r_tbl["Port_Max_DD"].map(lambda v: format_pct(v, 1)),
                 })
                 st.dataframe(rd, width="stretch", hide_index=True)
+                shown_regimes = set(r_tbl["Regime"])
+                omitted = dist_df[~dist_df["Regime"].isin(shown_regimes)]
+                if not omitted.empty:
+                    parts = [f"{row['Regime']} ({int(row['Days'])}d)" for _, row in omitted.iterrows()]
+                    st.caption(
+                        "Excluded from performance ratios (requires ≥5 sessions and excludes 'Insufficient History'): "
+                        + ", ".join(parts)
+                        + ". Included in the distribution chart so shares sum to 100%."
+                    )
+            elif aligned_reg.empty:
+                st.info("No overlapping dates between the active portfolio and benchmark regime series.")
+            else:
+                st.info("No regime has at least 5 aligned sessions to compute annualized performance ratios.")
         with c_r:
-            cnt = reg_df[regime_col].value_counts().reset_index()
-            cnt.columns = ["Regime", "Days"]
-            fig_p = px.pie(cnt, names="Regime", values="Days", hole=0.45, color="Regime", color_discrete_map=REGIME_COLORS)
-            style_plotly_fig(fig_p, height=290, title="Time Spent in Each Regime")
-            st.plotly_chart(fig_p, width="stretch")
+            if not dist_df.empty:
+                fig_p = px.pie(
+                    dist_df,
+                    names="Regime",
+                    values="Days",
+                    hole=0.45,
+                    color="Regime",
+                    color_discrete_map=REGIME_COLORS,
+                    category_orders={"Regime": list(dist_df["Regime"])},
+                )
+                fig_p.update_traces(
+                    textposition="inside",
+                    texttemplate="%{percent:.1%}",
+                    hovertemplate="<b>%{label}</b><br>Days: %{value}<br>Share: %{percent:.2%}<extra></extra>",
+                )
+                style_plotly_fig(fig_p, height=290, title="Time Spent in Each Regime (Aligned Window)")
+                st.plotly_chart(fig_p, width="stretch")
+                st.caption(f"Aligned evaluation period: {aligned_label}.")
 
         # Static vs Adaptive Regime-Aware Comparison
         st.subheader("Static vs Regime-Adaptive Allocation Strategy")
